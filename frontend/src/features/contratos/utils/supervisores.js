@@ -15,7 +15,7 @@ export function cuentasRepresadas(contrato) {
  * Carga por supervisor. El filtro de secretaría admite varias; la búsqueda reduce
  * lo que se dibuja, pero los totales del pie siempre describen el universo filtrado.
  */
-export function buildContratosPorSupervisor(contratos, { secretarias = [], secretaria = '', busqueda = '', limite = 12, limiteBusqueda = 25 } = {}) {
+export function buildContratosPorSupervisor(contratos, { secretarias = null, secretaria = '', busqueda = '', limite = 12, limiteBusqueda = 25 } = {}) {
     const filtros = { secretarias, secretaria };
     const termino = normalizar(busqueda);
     const porSupervisor = new Map();

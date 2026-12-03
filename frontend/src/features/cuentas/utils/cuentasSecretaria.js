@@ -62,17 +62,17 @@ export function secretariasDisponibles(contratos) {
     return [...labels].sort((a, b) => a.localeCompare(b, 'es'));
 }
 /**
- * Lista de secretarías seleccionadas; vacía = todas.
+ * Lista de secretarías seleccionadas; null = todas y [] = ninguna.
  * `filtros.secretaria` (texto único) sigue valiendo para los llamados antiguos.
  */
 export function seleccionSecretarias(filtros) {
     if (Array.isArray(filtros.secretarias))
         return filtros.secretarias;
-    return filtros.secretaria ? [filtros.secretaria] : [];
+  return filtros?.secretaria ? [filtros.secretaria] : null;
 }
 export function pasaSecretaria(label, filtros) {
     const seleccion = seleccionSecretarias(filtros);
-    return seleccion.length === 0 || seleccion.includes(label);
+  return seleccion === null || seleccion.includes(label);
 }
 export function cortePeriodo(anio, mes, hoy = startOfDay(new Date()), mesHasta = null) {
     const { hasta } = rangoMeses(mes, mesHasta);
@@ -353,7 +353,7 @@ export function buildCuentasSecretaria(contratos, filtros, hoy = new Date()) {
         b.completadas - a.completadas ||
         a.label.localeCompare(b.label, 'es'));
     let rows = ordenadas;
-    if (seleccionSecretarias(filtros).length === 0 && ordenadas.length > TOP_SECRETARIAS) {
+    if (seleccionSecretarias(filtros) === null && ordenadas.length > TOP_SECRETARIAS) {
         const top = ordenadas.slice(0, TOP_SECRETARIAS);
         const resto = ordenadas.slice(TOP_SECRETARIAS);
         top.push({

@@ -9,6 +9,7 @@ import { Card } from '@/shared/components/ui';
 import { Desplegable } from '@/shared/components/ui';
 import { ErrorState } from '@/shared/components/ui';
 import { TableSkeleton } from '@/shared/components/ui';
+import { SelectorSecretarias, secretariasVisibles } from '@/features/filtros';
 import { useCdc } from '@/features/cdc';
 import { useAuth } from '@/features/sesion/components/AuthProvider';
 import { useContratos } from '@/features/contratos';
@@ -21,8 +22,9 @@ import {
     cuentasDeBloque,
     etiquetaCuenta,
     OPCIONES_OPS,
+    dependenciaLabel,
 } from '@/features/cuentas';
-import { coincideTexto } from '@/shared/utils';
+import { coincideTexto, normalizar } from '@/shared/utils';
 
 /**
  * Una cuenta se marca como "viva" si su contrato tuvo un evento CDC en los
@@ -39,6 +41,7 @@ export function TiempoRealPage() {
     const [seleccion, setSeleccion] = useState(null);
     const [cargaAbierta, setCargaAbierta] = useState(false);
     const [ops, setOps] = useState('todas');
+    const [secretarias, setSecretarias] = useState(null);
 
     // Las claves con las que se reconoce al usuario en la trazabilidad: el nombre que usa
     // GECOR (el mismo de los movimientos) y, de respaldo, el nombre que trae Keycloak.
@@ -48,10 +51,24 @@ export function TiempoRealPage() {
     }, [sesion?.usuario?.nombre, nombre]);
 
     const contratos = contratosQuery.data ?? [];
-    // El filtro de tipo OPS recorta el mapa, las listas y el reporte por igual.
+    const opcionesSecretaria = useMemo(() => secretariasVisibles(contratos, {
+        secretarias: sesion?.secretarias,
+        verTodasSecretarias: sesion?.verTodasSecretarias,
+    }), [contratos, sesion?.secretarias, sesion?.verTodasSecretarias]);
+    const secretariasSeleccionadas = useMemo(() => {
+        if (secretarias === null) return null;
+        const disponibles = new Set(opcionesSecretaria.map(normalizar));
+        return secretarias.filter((nombreSecretaria) => disponibles.has(normalizar(nombreSecretaria)));
+    }, [secretarias, opcionesSecretaria]);
+    // Los filtros de secretaría y tipo recortan el mapa, las listas y el reporte por igual.
     const contratosVisibles = useMemo(
-        () => contratos.filter((contrato) => contratoEnOps(contrato, ops)),
-        [contratos, ops],
+        () => {
+            const seleccion = secretariasSeleccionadas === null ? null : new Set(secretariasSeleccionadas.map(normalizar));
+            return contratos.filter((contrato) => (seleccion === null
+                || seleccion.has(normalizar(dependenciaLabel(contrato))))
+                && contratoEnOps(contrato, ops));
+        },
+        [contratos, secretariasSeleccionadas, ops],
     );
 
     // Conteo de todos los bloques en una pasada; solo cambia cuando llega un CDC.
@@ -130,6 +147,13 @@ export function TiempoRealPage() {
                         setSeleccion(seleccion);
                     }}
                 />
+                {opcionesSecretaria.length > 1 ? (
+                    <SelectorSecretarias
+                        opciones={opcionesSecretaria}
+                        valor={secretariasSeleccionadas}
+                        onChange={setSecretarias}
+                    />
+                ) : null}
                 <Desplegable valor={ops} opciones={OPCIONES_OPS} onChange={setOps} etiqueta="Tipo"/>
                 <button
                     type="button"

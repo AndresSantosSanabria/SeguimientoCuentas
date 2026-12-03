@@ -864,6 +864,130 @@
   background-color: var(--slate-50);
 }
 
+/* ---- interruptor de base de datos ----
+   Mueve el backend y el CDC al otro perfil. El lado encendido es el que manda. */
+.config-base {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 1.25rem 1.25rem 0.5rem;
+}
+
+.config-base-lado {
+  color: var(--slate-500);
+  font-size: var(--size-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.config-base-lado-activo {
+  color: var(--brand-600);
+}
+
+.interruptor {
+  display: inline-flex;
+  cursor: pointer;
+}
+
+/* Fuera de la caja para que el foco de teclado se vea en la pista, no en un recuadro invisible. */
+.interruptor input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.interruptor-pista {
+  position: relative;
+  display: inline-block;
+  width: 3rem;
+  height: 1.6rem;
+  border-radius: var(--radius-full);
+  background-color: var(--slate-200);
+  transition: background-color 160ms ease;
+}
+
+.interruptor-pestana {
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: var(--radius-full);
+  background-color: var(--white, #fff);
+  box-shadow: var(--shadow-sm);
+  transition: transform 160ms ease;
+}
+
+.interruptor input:checked + .interruptor-pista {
+  background-color: var(--brand-500);
+}
+
+.interruptor input:checked + .interruptor-pista .interruptor-pestana {
+  transform: translateX(1.4rem);
+}
+
+.interruptor input:focus-visible + .interruptor-pista {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
+.interruptor input:disabled + .interruptor-pista {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.config-aviso {
+  margin: 0.75rem 1.25rem 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--amber-100);
+  border-radius: var(--radius-lg);
+  background-color: var(--amber-50);
+  color: var(--amber-700);
+  font-size: var(--size-xs);
+}
+
+.config-base-nota {
+  margin: 0.75rem 1.25rem 0.5rem;
+  color: var(--slate-500);
+  font-size: var(--size-xs);
+}
+
+.config-base-perfiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1rem;
+}
+
+.config-base-fichas {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.config-base-ficha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.config-base-ficha dt {
+  color: var(--slate-500);
+  font-size: var(--size-xs);
+}
+
+.config-base-ficha dd {
+  margin: 0;
+  color: var(--slate-900);
+  font-size: var(--size-sm);
+  font-weight: var(--weight-semibold);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 640px) {
   .config-tab {
     padding: 0.45rem 0.7rem;

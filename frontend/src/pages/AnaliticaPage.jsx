@@ -18,7 +18,7 @@ import { EstadoBadge } from '@/features/cuentas';
 import { KpiCard } from '@/shared/components/ui';
 import { PageHeader } from '@/shared/components/ui';
 import { ProgressBar } from '@/shared/components/ui';
-import { SelectorSecretarias } from '@/features/filtros';
+import { SelectorSecretarias, secretariasVisibles } from '@/features/filtros';
 import { SelectorPeriodo } from '@/features/filtros';
 import { ChartSkeleton, KpiSkeleton } from '@/shared/components/ui';
 import { useAuth } from '@/features/sesion/components/AuthProvider';
@@ -27,7 +27,7 @@ import { useCalificacionRiesgo } from '@/features/contratos';
 import { fetchContratosSupervisados } from '@/features/contratos';
 import { useContractAnalytics } from '@/features/analitica';
 import { useDebouncedValue } from '@/shared/hooks';
-import { aniosDisponibles, buildCuentasSecretaria, contratoEnAnios, contratoEnRango, corteEfectivo, periodoFiltroLabel, secretariasDisponibles, } from '@/features/cuentas';
+import { aniosDisponibles, buildCuentasSecretaria, contratoEnAnios, contratoEnRango, corteEfectivo, dependenciaLabel, periodoFiltroLabel, } from '@/features/cuentas';
 import { buildCuentasDetalle, descargarCuentasExcel } from '@/features/cuentas';
 import { buildLeadTime, formatDuracion } from '@/features/analitica';
 import { ALCANCES_CUENTAS, contratoEnAlcance, contratosEnAlcance, contratoEnOps, OPCIONES_OPS } from '@/features/cuentas';
@@ -49,7 +49,7 @@ function CuentasLegend() {
 }
 export function AnaliticaPage() {
     const { data, isLoading, isError, refetch } = useContratos();
-    const { puede, rol, secretarias: secretariasSesion } = useAuth();
+    const { puede, rol, secretarias: secretariasSesion, verTodasSecretarias } = useAuth();
     const contratosSupervisadosQuery = useQuery({
         queryKey: ['contratos', 'supervisados'],
         queryFn: fetchContratosSupervisados,
@@ -66,13 +66,13 @@ export function AnaliticaPage() {
     const [exportandoLead, setExportandoLead] = useState(false);
     const [alcanceCuentas, setAlcanceCuentas] = useState('curso');
     const [ops, setOps] = useState('todas');
-    const [secretarias] = useState([]);
+    const [secretarias, setSecretarias] = useState(null);
     const [situacion] = useState('todas');
     const [alcance] = useState('corte');
     const [estadoGrupo] = useState('todos');
     const [textoCuenta] = useState('');
     const [soloDeuda] = useState(false);
-    const [secretariasSupervisor, setSecretariasSupervisor] = useState([]);
+    const [secretariasSupervisor, setSecretariasSupervisor] = useState(null);
     const [busquedaSupervisor, setBusquedaSupervisor] = useState('');
     const [limiteSupervisores, setLimiteSupervisores] = useState('12');
     const [supervisorSeleccionado, setSupervisorSeleccionado] = useState(null);
@@ -91,16 +91,29 @@ export function AnaliticaPage() {
         return [...new Set(anios)].sort((a, b) => b - a);
     }, [periodo]);
     const opcionesAnio = useMemo(() => [...new Set([hoy.getFullYear(), ...(data ? aniosDisponibles(data) : [])])].sort((a, b) => b - a), [data, hoy]);
-    const opcionesSecretaria = useMemo(() => (data ? secretariasDisponibles(data) : []), [data]);
+    const opcionesSecretaria = useMemo(() => secretariasVisibles(data, {
+        secretarias: secretariasSesion,
+        verTodasSecretarias,
+    }), [data, secretariasSesion, verTodasSecretarias]);
+    const secretariasSeleccionadas = useMemo(() => {
+        if (secretarias === null) return null;
+        const disponibles = new Set(opcionesSecretaria.map(normalizar));
+        return secretarias.filter((nombre) => disponibles.has(normalizar(nombre)));
+    }, [secretarias, opcionesSecretaria]);
     const opcionesAlcanceCuentas = useMemo(() => ALCANCES_CUENTAS.map((opcion) => ({ value: opcion.valor, label: opcion.label })), []);
-    const contratosFiltrados = useMemo(() => (data ?? []).filter((contrato) => contratoEnAnios(contrato, aniosSeleccionados)
-        && contratoEnRango(contrato, periodo.desde, periodo.hasta)
-        && contratoEnOps(contrato, ops)), [data, aniosSeleccionados, periodo, ops]);
+    const contratosFiltrados = useMemo(() => {
+        const seleccion = secretariasSeleccionadas === null ? null : new Set(secretariasSeleccionadas.map(normalizar));
+        return (data ?? []).filter((contrato) => (seleccion === null
+            || seleccion.has(normalizar(dependenciaLabel(contrato))))
+            && contratoEnAnios(contrato, aniosSeleccionados)
+            && contratoEnRango(contrato, periodo.desde, periodo.hasta)
+            && contratoEnOps(contrato, ops));
+    }, [data, secretariasSeleccionadas, aniosSeleccionados, periodo, ops]);
     // El alcance de cuentas recorta el universo que se mide en toda la página.
     const contratosVisibles = useMemo(() => contratosEnAlcance(contratosFiltrados, alcanceCuentas), [contratosFiltrados, alcanceCuentas]);
     const analytics = useContractAnalytics(data ? contratosVisibles : null);
     const anio = aniosSeleccionados.length ? Math.max(...aniosSeleccionados) : hoy.getFullYear();
-    const filtrosCuentas = useMemo(() => ({ anio, anios: aniosSeleccionados, mes, mesHasta, desdeFecha: periodo.desde, hastaFecha: periodo.hasta, secretarias, situacion, alcance, soloDeuda, estado: estadoGrupo, texto: textoCuentaFiltrado, }), [anio, aniosSeleccionados, mes, mesHasta, periodo.desde, periodo.hasta, secretarias, situacion, alcance, soloDeuda, estadoGrupo, textoCuentaFiltrado]);
+    const filtrosCuentas = useMemo(() => ({ anio, anios: aniosSeleccionados, mes, mesHasta, desdeFecha: periodo.desde, hastaFecha: periodo.hasta, secretarias: secretariasSeleccionadas, situacion, alcance, soloDeuda, estado: estadoGrupo, texto: textoCuentaFiltrado, }), [anio, aniosSeleccionados, mes, mesHasta, periodo.desde, periodo.hasta, secretariasSeleccionadas, situacion, alcance, soloDeuda, estadoGrupo, textoCuentaFiltrado]);
     const cuentasSecretaria = useMemo(() => buildCuentasSecretaria(contratosVisibles, filtrosCuentas, hoy), [contratosVisibles, filtrosCuentas, hoy]);
     const detalleCuentas = useMemo(() => (data ? buildCuentasDetalle(contratosVisibles, filtrosCuentas, hoy) : []), [data, contratosVisibles, filtrosCuentas, hoy]);
     const descargarCuentas = async () => {
@@ -241,6 +254,13 @@ export function AnaliticaPage() {
 
       <div className="filtro-fila filtro-fila-periodo-global">
         <SelectorPeriodo desde={periodo.desde} hasta={periodo.hasta} onChange={aplicarPeriodo} anios={opcionesAnio} etiqueta="Período"/>
+        {opcionesSecretaria.length > 1 ? (
+          <SelectorSecretarias
+            opciones={opcionesSecretaria}
+            valor={secretariasSeleccionadas}
+            onChange={setSecretarias}
+          />
+        ) : null}
         <div className="campo-filtro" title="«En curso» (por defecto) mide solo las cuentas que siguen abiertas; «Cerradas» solo las ya cerradas (estado 19); «Ambas» une los dos universos. Cambia el universo de cuentas de toda la página.">
           <Desplegable valor={alcanceCuentas} opciones={opcionesAlcanceCuentas} onChange={setAlcanceCuentas} className="pilla-filtro-campo"/>
         </div>

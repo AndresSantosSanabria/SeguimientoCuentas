@@ -10,7 +10,7 @@ function ordenarSecretarias(lista) {
  * Selector de secretarías con checkboxes. Selección vacía significa «todas», así
  * que el botón «Limpiar» no filtra nada: vuelve al estado por defecto.
  */
-export function SelectorSecretarias({ opciones, valor, onChange, etiqueta = 'Secretarías' }) {
+export function SelectorSecretarias({ opciones, valor = null, onChange, etiqueta = 'Secretarías' }) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState('');
   const raiz = useRef(null);
@@ -35,19 +35,24 @@ export function SelectorSecretarias({ opciones, valor, onChange, etiqueta = 'Sec
     () => opciones.filter((opcion) => coincideTexto(busqueda, opcion)),
     [opciones, busqueda],
   );
+  const todasSeleccionadas = valor === null;
+  const seleccionadas = todasSeleccionadas ? opciones : valor;
 
   const alternar = (opcion) => {
-    const siguiente = valor.includes(opcion)
-      ? valor.filter((secretaria) => secretaria !== opcion)
-      : ordenarSecretarias([...valor, opcion]);
-    onChange(siguiente);
+    const actual = seleccionadas;
+    const siguiente = actual.includes(opcion)
+      ? actual.filter((secretaria) => secretaria !== opcion)
+      : ordenarSecretarias([...actual, opcion]);
+    onChange(siguiente.length === opciones.length ? null : siguiente);
   };
 
-  const texto = valor.length === 0
+  const texto = todasSeleccionadas
     ? `Todas (${opciones.length})`
-    : valor.length === 1
-      ? valor[0]
-      : `${valor.length} secretarías`;
+    : valor.length === 0
+      ? 'Ninguna'
+      : valor.length === 1
+        ? valor[0]
+        : `${valor.length} secretarías`;
 
   return (
     <div className="selector" ref={raiz}>
@@ -79,13 +84,13 @@ export function SelectorSecretarias({ opciones, valor, onChange, etiqueta = 'Sec
 
           <div className="selector-acciones">
             <span className="selector-recuento">
-              {valor.length} de {opciones.length}
+              {seleccionadas.length} de {opciones.length}
             </span>
             <button
               type="button"
               className="selector-accion"
-              onClick={() => onChange(ordenarSecretarias(opciones))}
-              disabled={valor.length === opciones.length}
+              onClick={() => onChange(null)}
+              disabled={todasSeleccionadas}
             >
               Marcar todas
             </button>
@@ -93,7 +98,7 @@ export function SelectorSecretarias({ opciones, valor, onChange, etiqueta = 'Sec
               type="button"
               className="selector-accion"
               onClick={() => onChange([])}
-              disabled={valor.length === 0}
+              disabled={!todasSeleccionadas && valor.length === 0}
             >
               Limpiar
             </button>
@@ -106,7 +111,7 @@ export function SelectorSecretarias({ opciones, valor, onChange, etiqueta = 'Sec
                   <input
                     type="checkbox"
                     className="campo-check-input"
-                    checked={valor.includes(opcion)}
+                    checked={seleccionadas.includes(opcion)}
                     onChange={() => alternar(opcion)}
                   />
                   <span className="selector-opcion-texto">{opcion}</span>

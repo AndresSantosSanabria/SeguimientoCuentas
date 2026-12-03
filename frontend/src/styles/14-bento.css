@@ -80,6 +80,14 @@ body {
   min-width: 0;
 }
 
+/* .app-shell es flex y la barra lateral es fixed, o sea que queda fuera del
+   flujo: sin crecer, el area de contenido unica en ese flex tomaria el ancho
+   de su propio contenido y las paginas estrechas no llegarian al borde de la
+   ventana (en las anchas, la tabla disfrazaba el problema). */
+.app-espacio {
+  flex: 1;
+}
+
 .app-main {
   padding: 1.5rem 1.25rem 3rem;
 }
@@ -243,12 +251,15 @@ body {
    BARRA SUPERIOR MINIMA
    ============================================ */
 
+/* Barra superior minima. Debe ser opaca: al ser sticky, el contenido de la
+   pagina pasa por debajo al desplazarse y con fondo transparente se colaba
+   entre el buscador y las pestañas de Configuracion. */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 40;
-  border-block-end: 0;
-  background-color: transparent;
+  border-block-end: 1px solid var(--bento-linea);
+  background-color: var(--bento-lienzo);
   box-shadow: none;
   overflow: visible;
 }
@@ -1025,6 +1036,29 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+
+.filtros-pastillas-fila > .selector {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.filtros-pastillas-fila > .selector > .field-label-corto {
+  display: none;
+}
+
+.filtros-pastillas-fila > .selector > .selector-boton {
+  width: auto;
+  min-width: 11rem;
+  height: 36px;
+  border: 0;
+  border-radius: 9999px;
+  background-color: var(--bento-superficie);
+  padding-inline: 1rem;
+  box-shadow: var(--bento-sombra);
 }
 
 .pilla-filtro {

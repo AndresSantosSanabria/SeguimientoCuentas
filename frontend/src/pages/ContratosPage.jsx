@@ -8,7 +8,7 @@ import { EstadoBadge } from '@/features/cuentas';
 import { PageHeader } from '@/shared/components/ui';
 import { Pagination } from '@/shared/components/ui';
 import { ProgressBar } from '@/shared/components/ui';
-import { SelectorAnios } from '@/features/filtros';
+import { SelectorAnios, SelectorSecretarias, secretariasVisibles } from '@/features/filtros';
 import { TableSkeleton } from '@/shared/components/ui';
 import { useAuth } from '@/features/sesion/components/AuthProvider';
 import { useContratos } from '@/features/contratos';
@@ -16,9 +16,10 @@ import { ALCANCES_CUENTAS, contratosEnAlcance } from '@/features/cuentas';
 import { ALERTA_OPTIONS, AVANCE_OPTIONS, INFORME_OPTIONS, ORDEN_OPTIONS, SUPERVISION_OPTIONS, compareContratos, isAlertaFiltro, isAvanceFiltro, isInformeFiltro, isOrdenFiltro, isSupervisionFiltro, matchesAlerta, matchesAvance, matchesInforme, matchesSupervision, } from '@/features/contratos';
 import { aniosDisponibles, contratoEnAnios, contratoEnOps, OPCIONES_OPS } from '@/features/cuentas';
 import { downloadCsv } from '@/shared/utils';
-import { estadoLabel } from '@/features/cuentas';
+import { dependenciaLabel, estadoLabel } from '@/features/cuentas';
 import { formatDate, formatNumber, normalizar, truncate } from '@/shared/utils';
 const PAGE_SIZE = 20;
+const SECRETARIAS_NINGUNA = '__ninguna__';
 /** Valor interno para el contrato que todavía no tiene supervisor asignado. */
 const SIN_SUPERVISOR = '__sin_supervisor__';
 
@@ -37,7 +38,7 @@ function PillaFiltro({ etiqueta, valor, opciones, onChange, activa }) {
 
 export function ContratosPage() {
     const { data, isLoading, isError, refetch } = useContratos();
-    const { puede, rol } = useAuth();
+    const { puede, rol, secretarias: secretariasSesion, verTodasSecretarias } = useAuth();
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const qParam = searchParams.get('q') ?? '';
@@ -50,6 +51,7 @@ export function ContratosPage() {
     const ordenParam = searchParams.get('orden');
     const aniosParam = searchParams.get('anios');
     const alcanceParam = searchParams.get('alcance');
+    const secretariasParam = searchParams.getAll('secretaria');
     const supervisorParam = searchParams.get('supervisor') ?? 'all';
     const pageParam = Number(searchParams.get('page') ?? '1');
     const avance = isAvanceFiltro(avanceParam) ? avanceParam : 'all';
@@ -62,6 +64,18 @@ export function ContratosPage() {
     // los KPI y el listado cuenten exactamente los mismos contratos.
     const anios = useMemo(() => (aniosParam ? aniosParam.split(',').map(Number).filter((valor) => Number.isFinite(valor)).sort((a, b) => b - a) : []), [aniosParam]);
     const alcance = ALCANCES_CUENTAS.some((option) => option.valor === alcanceParam) ? alcanceParam : 'todas';
+    const opcionesSecretaria = useMemo(() => secretariasVisibles(data, {
+        secretarias: secretariasSesion,
+        verTodasSecretarias,
+    }), [data, secretariasSesion, verTodasSecretarias]);
+    const secretariasSeleccionadas = useMemo(() => {
+        const porClave = new Map(opcionesSecretaria.map((nombre) => [normalizar(nombre), nombre]));
+        if (secretariasParam.includes(SECRETARIAS_NINGUNA)) return [];
+        if (secretariasParam.length === 0) return null;
+        return [...new Set(secretariasParam
+            .map((nombre) => porClave.get(normalizar(nombre)))
+            .filter(Boolean))];
+    }, [secretariasParam.join('|'), opcionesSecretaria]);
     const [avanzadosAbiertos, setAvanzadosAbiertos] = useState(false);
     const updateParam = (key, value) => {
         setSearchParams((previous) => {
@@ -81,6 +95,21 @@ export function ContratosPage() {
                 next.delete('anios');
             else
                 next.set('anios', lista.join(','));
+            next.delete('page');
+            return next;
+        }, { replace: true });
+    };
+    const setSecretariasParam = (lista) => {
+        setSearchParams((previous) => {
+            const next = new URLSearchParams(previous);
+            next.delete('secretaria');
+            if (lista === null) {
+                // Sin valores representa todas las secretarías.
+            } else if (lista.length === 0) {
+                next.append('secretaria', SECRETARIAS_NINGUNA);
+            } else {
+                for (const nombre of lista) next.append('secretaria', nombre);
+            }
             next.delete('page');
             return next;
         }, { replace: true });
@@ -118,9 +147,13 @@ export function ContratosPage() {
     const base = useMemo(() => {
         if (!data)
             return [];
-        const porAnios = data.filter((contrato) => contratoEnAnios(contrato, anios));
+        const seleccion = new Set((secretariasSeleccionadas ?? []).map(normalizar));
+        const porSecretaria = secretariasSeleccionadas === null
+            ? data
+            : data.filter((contrato) => seleccion.has(normalizar(dependenciaLabel(contrato))));
+        const porAnios = porSecretaria.filter((contrato) => contratoEnAnios(contrato, anios));
         return alcance === 'todas' ? porAnios : contratosEnAlcance(porAnios, alcance);
-    }, [data, anios, alcance]);
+    }, [data, anios, alcance, secretariasSeleccionadas]);
     // Supervisores presentes en el universo: el filtro ofrece solo los que de verdad
     // tienen contratos, para no ofrecer nombres que filtrarían a cero.
     const opcionesSupervisor = useMemo(() => {
@@ -184,7 +217,7 @@ export function ContratosPage() {
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const page = Math.min(Math.max(1, Number.isFinite(pageParam) ? pageParam : 1), totalPages);
     const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-    const hasFilters = Boolean(qParam) || estadoParam !== 'all' || avance !== 'all' || alerta !== 'all' || supervision !== 'all' || informe !== 'all' || ops !== 'todas' || supervisorParam !== 'all' || anios.length > 0 || alcance !== 'todas' || orden !== 'fecha-desc';
+    const hasFilters = Boolean(qParam) || estadoParam !== 'all' || avance !== 'all' || alerta !== 'all' || supervision !== 'all' || informe !== 'all' || ops !== 'todas' || supervisorParam !== 'all' || anios.length > 0 || secretariasSeleccionadas !== null || alcance !== 'todas' || orden !== 'fecha-desc';
     const clearFilters = () => {
         setSearchParams({}, { replace: true });
     };
@@ -239,6 +272,15 @@ export function ContratosPage() {
 
       <div className="filtros-pastillas">
         <div className="filtros-pastillas-fila">
+          {opcionesSecretaria.length > 1 ? (
+            <SelectorSecretarias
+              opciones={opcionesSecretaria}
+              valor={secretariasSeleccionadas}
+              onChange={setSecretariasParam}
+              etiqueta="Secretarías"
+            />
+          ) : null}
+
           <PillaFiltro etiqueta="Estado" valor={estadoParam} opciones={opcionesEstado} onChange={(valor) => updateParam('estado', valor)} activa={estadoParam !== 'all'}/>
 
           <PillaFiltro etiqueta="Avance" valor={avance} opciones={AVANCE_OPTIONS} onChange={(valor) => updateParam('avance', valor)} activa={avance !== 'all'}/>

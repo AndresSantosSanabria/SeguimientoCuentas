@@ -214,9 +214,9 @@ export function nombreArchivoCuentas(filtros, hoy = new Date()) {
         ? `hasta-${filtros.anio}-${String(hasta).padStart(2, '0')}`
         : `${filtros.anio}-${String(desde).padStart(2, '0')}-a-${filtros.anio}-${String(hasta).padStart(2, '0')}`);
     const seleccion = seleccionSecretarias(filtros);
-    if (seleccion.length === 1)
+    if (seleccion?.length === 1)
         partes.push(slug(seleccion[0]));
-    else if (seleccion.length > 1)
+    else if (seleccion?.length > 1)
         partes.push(`${seleccion.length}-secretarias`);
     if (filtros.estado && filtros.estado !== 'todos')
         partes.push(filtros.estado);
@@ -237,7 +237,7 @@ export function filtrosCorte(hoy = new Date()) {
         situacion: 'todas',
         estado: 'todos',
         texto: '',
-        secretarias: [],
+        secretarias: null,
     };
 }
 /** Hoja «Cuentas» con anchos, lista para ir sola o dentro de otro libro. */

@@ -16,7 +16,6 @@ import com.sgcc.seguimientocuentas.contratos.domain.model.CtTContratoSap;
 import com.sgcc.seguimientocuentas.contratos.domain.model.CtTRazabilidad;
 import com.sgcc.seguimientocuentas.contratos.domain.model.FichaContrato;
 import com.sgcc.seguimientocuentas.contratos.domain.model.UsuarioAuto;
-import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -90,18 +89,30 @@ public class ContratoProgresoService {
         this.usuarioAutoRepository = usuarioAutoRepository;
     }
 
-    @PostConstruct
-    public void init() {
-        recargarEstados();
-        recargarSupervisores();
-        recargarUsuariosAuto();
-        log.info("Catalogos listos: {} estados, {} supervisores y {} personas de trazabilidad",
-                estadosMap.size(), nombresSupervisor.size(), usuariosAuto.size());
-    }
-
-    public Catalogos catalogos() {
+    public synchronized Catalogos catalogos() {
         return new Catalogos(Map.copyOf(estadosMap), SIGUIENTES_PASOS,
                 Map.copyOf(nombresSupervisor), Map.copyOf(usuariosAuto));
+    }
+
+    /** Recarga de forma estricta los catalogos al cambiar entre perfiles de base de datos. */
+    public synchronized void recargarCatalogosDesdeBaseActiva() {
+        Map<Integer, String> estadosNuevos = new LinkedHashMap<>();
+        for (CtPEstado estado : estadoRepository.findAll()) {
+            if (estado.getId() != null && estado.getDescripcion() != null) {
+                estadosNuevos.put(estado.getId(), estado.getDescripcion());
+            }
+        }
+        Map<Long, String> supervisoresNuevos = supervisorRepository.nombresPorId();
+        Map<Long, UsuarioAuto> usuariosNuevos = usuarioAutoRepository.porIdAuto();
+
+        estadosMap.clear();
+        estadosMap.putAll(estadosNuevos);
+        nombresSupervisor.clear();
+        nombresSupervisor.putAll(supervisoresNuevos);
+        usuariosAuto.clear();
+        usuariosAuto.putAll(usuariosNuevos);
+        log.info("Catalogos recargados para el perfil activo: {} estados, {} supervisores y {} usuarios de trazabilidad",
+                estadosMap.size(), nombresSupervisor.size(), usuariosAuto.size());
     }
 
     /** Texto de los estados: cambia rara vez, y el CDC de ct_p_estado avisa cuando cambia. */

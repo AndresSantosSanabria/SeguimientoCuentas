@@ -1,6 +1,7 @@
 package com.sgcc.seguimientocuentas.cdc.adapter.in;
 
 import com.sgcc.seguimientocuentas.cdc.application.CdcEventService;
+import com.sgcc.seguimientocuentas.common.basedatos.BaseDatosPerfiles;
 import com.sgcc.seguimientocuentas.contratos.application.ContratoResumenIndex;
 import io.debezium.engine.DebeziumEngine;
 import io.debezium.engine.ChangeEvent;
@@ -23,6 +24,11 @@ import java.util.Properties;
  * cae. Antes de volver a escuchar recarga el indice desde la base: lo que paso mientras el motor
  * estuvo fuera ya no lo trae el WAL, y asi el indice no necesita ninguna reconciliacion periodica.
  * Requiere wal_level = logical. Se apaga con cdc.enabled=false.
+ *
+ * La conexion no es fija: sale del perfil activo de {@link BaseDatosPerfiles}, asi que cuando la
+ * configuracion cambia de base el motor se cierra y vuelve a arrancar contra el destino nuevo
+ * (ver {@link #reconectar()}). El resto de los ajustes de Debezium (esquemas, tablas, slot) son
+ * los mismos en los dos perfiles.
  */
 @Component
 @ConditionalOnProperty(name = "cdc.enabled", havingValue = "true", matchIfMissing = true)
@@ -36,21 +42,7 @@ public class CDCListener {
 
     private final CdcEventService cdcEventService;
     private final ContratoResumenIndex indice;
-
-    @Value("${debezium.database.hostname}")
-    private String hostname;
-
-    @Value("${debezium.database.port}")
-    private String port;
-
-    @Value("${debezium.database.user}")
-    private String user;
-
-    @Value("${debezium.database.password}")
-    private String password;
-
-    @Value("${debezium.database.dbname}")
-    private String dbname;
+    private final BaseDatosPerfiles perfiles;
 
     @Value("${debezium.topic.prefix}")
     private String topicPrefix;
@@ -85,15 +77,20 @@ public class CDCListener {
     @Value("${debezium.bootstrap.servers}")
     private String bootstrapServers;
 
-    @Value("${debezium.offset.storage.file.filename}")
-    private String offsetStorageFile;
+    /** Protege el ciclo de vida del motor: quien cambia la base cierra el motor bajo este candado. */
+    private final Object candado = new Object();
 
     private volatile DebeziumEngine<ChangeEvent<String, String>> engine;
     private volatile boolean detenido;
 
-    public CDCListener(CdcEventService cdcEventService, ContratoResumenIndex indice) {
+    /** Se sube en cada cambio de base para que el hilo sepa que el motor que corre quedo viejo. */
+    private volatile long generacion;
+
+    public CDCListener(CdcEventService cdcEventService, ContratoResumenIndex indice,
+                       BaseDatosPerfiles perfiles) {
         this.cdcEventService = cdcEventService;
         this.indice = indice;
+        this.perfiles = perfiles;
     }
 
     /**
@@ -108,34 +105,103 @@ public class CDCListener {
         hilo.start();
     }
 
+    /**
+     * Cierra el motor en marcha para que el hilo lo vuelva a construir con la base activa.
+     * No espera a que arranque el nuevo: solo garantiza que el viejo dejo de traer eventos.
+     */
+    public void reconectar() {
+        synchronized (candado) {
+            generacion++;
+            cerrarMotor();
+            log.info("CDC: cambio de base solicitado, el motor volvera a escuchar contra el perfil {}",
+                    perfiles.activa());
+        }
+    }
+
     private void escuchar() {
         long espera = ESPERA_BASE_MS;
         while (!detenido) {
+            long generacionLeida;
+            DebeziumEngine<ChangeEvent<String, String>> motor;
+            BaseDatosPerfiles.Conexion conexion;
+            synchronized (candado) {
+                if (detenido) {
+                    return;
+                }
+                // La generacion se lee junto al destino para que el motor siempre salga pareado
+                // con ella: si alguien cambia la base despues, el cambio se detecta abajo.
+                generacionLeida = generacion;
+                conexion = perfiles.conexionActiva();
+                motor = construirMotor(conexion);
+                engine = motor;
+            }
+            log.info("Motor CDC en marcha: {}:{} / {}", conexion.host(), conexion.puerto(), conexion.base());
+
             long inicio = System.currentTimeMillis();
             try {
-                engine = construirMotor();
-                log.info("Motor CDC en marcha: {}:{} / {}", hostname, port, dbname);
-                engine.run();
+                motor.run();
             } catch (Exception e) {
                 log.warn("El motor CDC se detuvo: {}", e.getMessage());
             } finally {
-                cerrarMotor();
+                synchronized (candado) {
+                    cerrarMotor();
+                }
             }
             if (detenido) {
                 return;
             }
+
+            // Cambio de base: no hay espera ni recarga, porque quien cambio la base ya recargo el
+            // indice contra el destino nuevo y este motor quedo escuchando al anterior.
+            if (generacion != generacionLeida) {
+                espera = ESPERA_BASE_MS;
+                continue;
+            }
+
             if (System.currentTimeMillis() - inicio > CONEXION_ESTABLE_MS) {
                 espera = ESPERA_BASE_MS;
             }
-            if (!esperar(espera)) {
+            if (!esperarHastaCambio(espera, generacionLeida)) {
                 return;
+            }
+            if (generacion != generacionLeida) {
+                // El cambio llego mientras el motor estaba caido: se arranca de nuevo sin esperar
+                // mas y sin recargar otra vez el indice, que quien cambio la base ya lo hizo.
+                espera = ESPERA_BASE_MS;
+                continue;
             }
             espera = Math.min(espera * 2, ESPERA_MAXIMA_MS);
             recargarIndice();
         }
     }
 
-    private boolean esperar(long millis) {
+    /**
+     * Duerme el tiempo de espera, pero despierta apenas cambie la base: el switch no tiene por
+     * que esperar la espera completa del reintento para que el CDC escuche el destino nuevo.
+     *
+     * @return {@code false} si el hilo fue interrumpido o el sistema se esta parando.
+     */
+    private boolean esperarHastaCambio(long millis, long generacionLeida) {
+        long fin = System.currentTimeMillis() + millis;
+        while (System.currentTimeMillis() < fin) {
+            if (detenido) {
+                return false;
+            }
+            if (generacion != generacionLeida) {
+                return true;
+            }
+            long tramo = Math.min(fin - System.currentTimeMillis(), 500);
+            if (tramo <= 0) {
+                break;
+            }
+            if (!dormir(tramo)) {
+                return false;
+            }
+        }
+        return !detenido;
+    }
+
+    private boolean dormir(long millis) {
         try {
             Thread.sleep(millis);
             return true;
@@ -154,17 +220,18 @@ public class CDCListener {
         }
     }
 
-    private DebeziumEngine<ChangeEvent<String, String>> construirMotor() {
+    private DebeziumEngine<ChangeEvent<String, String>> construirMotor(BaseDatosPerfiles.Conexion conexion) {
         Properties props = new Properties();
         props.setProperty("name", engineName);
         props.setProperty("connector.class", connectorClass);
-        props.setProperty("database.hostname", hostname);
+        props.setProperty("database.hostname", conexion.host());
         props.setProperty("bootstrap.servers", bootstrapServers);
-        props.setProperty("offset.storage.file.filename", offsetStorageFile);
-        props.setProperty("database.port", port);
-        props.setProperty("database.user", user);
-        props.setProperty("database.password", password);
-        props.setProperty("database.dbname", dbname);
+        // Cada base tiene su propio LSN, asi que cada perfil guarda sus offsets aparte.
+        props.setProperty("offset.storage.file.filename", conexion.offsets());
+        props.setProperty("database.port", conexion.puerto());
+        props.setProperty("database.user", conexion.usuario());
+        props.setProperty("database.password", conexion.password());
+        props.setProperty("database.dbname", conexion.base());
         props.setProperty("topic.prefix", topicPrefix);
         props.setProperty("slot.name", slotName);
         props.setProperty("plugin.name", pluginName);
@@ -209,20 +276,24 @@ public class CDCListener {
     }
 
     private void cerrarMotor() {
-        if (engine != null) {
+        DebeziumEngine<ChangeEvent<String, String>> actual = engine;
+        if (actual != null) {
+            engine = null;
             try {
-                engine.close();
+                actual.close();
             } catch (Exception e) {
                 log.warn("Al cerrar el motor CDC: {}", e.getMessage());
             }
-            engine = null;
         }
     }
 
     @PreDestroy
     public void stop() {
-        detenido = true;
-        cerrarMotor();
+        synchronized (candado) {
+            detenido = true;
+            generacion++;
+            cerrarMotor();
+        }
         log.info("CDC Listener detenido");
     }
 }

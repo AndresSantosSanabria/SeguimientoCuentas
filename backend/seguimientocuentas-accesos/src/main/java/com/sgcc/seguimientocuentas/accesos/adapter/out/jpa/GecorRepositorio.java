@@ -367,4 +367,46 @@ public class GecorRepositorio {
                 WHERE keycloak_id = ? AND rol_id IS NULL
                 """, rolCodigo, keycloakId);
     }
+
+    /** Promueve las cuentas existentes que coinciden con la lista de administradores configurada. */
+    public int promoverAdministradoresConfigurados(Collection<String> correos, Collection<String> nombres) {
+        JdbcTemplate jdbc = database.jdbc();
+        if (jdbc == null) {
+            return 0;
+        }
+
+        List<String> correosNormalizados = correos == null ? List.of() : correos.stream()
+                .filter(valor -> valor != null && !valor.isBlank())
+                .map(valor -> valor.trim().toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+        List<String> nombresNormalizados = nombres == null ? List.of() : nombres.stream()
+                .filter(valor -> valor != null && !valor.isBlank())
+                .map(valor -> valor.trim().toUpperCase(Locale.ROOT))
+                .distinct()
+                .toList();
+        if (correosNormalizados.isEmpty() && nombresNormalizados.isEmpty()) {
+            return 0;
+        }
+
+        List<Object> parametros = new java.util.ArrayList<>();
+        List<String> condiciones = new java.util.ArrayList<>();
+        if (!correosNormalizados.isEmpty()) {
+            condiciones.add("lower(btrim(coalesce(u.correo, ''))) IN ("
+                    + String.join(",", correosNormalizados.stream().map(valor -> "?").toList()) + ")");
+            parametros.addAll(correosNormalizados);
+        }
+        if (!nombresNormalizados.isEmpty()) {
+            condiciones.add("upper(btrim(u.nombre)) IN ("
+                    + String.join(",", nombresNormalizados.stream().map(valor -> "?").toList()) + ")");
+            parametros.addAll(nombresNormalizados);
+        }
+        String sql = """
+                UPDATE gecor.usuario u
+                SET rol_id = (SELECT id FROM gecor.rol WHERE codigo = 'ADMIN')
+                WHERE (%s)
+                  AND u.rol_id IS DISTINCT FROM (SELECT id FROM gecor.rol WHERE codigo = 'ADMIN')
+                """.formatted(String.join(" OR ", condiciones));
+        return jdbc.update(sql, parametros.toArray());
+    }
 }

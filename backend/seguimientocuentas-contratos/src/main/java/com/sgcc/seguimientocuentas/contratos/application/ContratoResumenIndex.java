@@ -76,7 +76,19 @@ public class ContratoResumenIndex {
     }
 
     @PostConstruct
+    public void inicializar() {
+        try {
+            cargar();
+        } catch (Exception e) {
+            // Una base alterna puede estar temporalmente fuera de linea al iniciar. El CDC vuelve
+            // a intentar y recarga el indice cuando la conexion este disponible.
+            log.warn("No se pudo cargar el indice al iniciar; se reintentara al reconectar CDC: {}",
+                    e.getMessage());
+        }
+    }
+
     public void cargar() {
+        progresoService.recargarCatalogosDesdeBaseActiva();
         List<FichaContrato> cargadas = progresoService.cargarFichas();
         fichas.clear();
         contratosPorId.clear();

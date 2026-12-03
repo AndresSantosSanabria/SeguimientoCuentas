@@ -1,4 +1,4 @@
-import { KeyRound, ShieldCheck, UserCog, Users } from 'lucide-react';
+import { Database, KeyRound, ShieldCheck, UserCog, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/shared/components/ui';
 import { Card, CardHeader } from '@/shared/components/ui';
@@ -14,12 +14,14 @@ import {
     useRolesAcceso,
     useUsuariosAcceso,
 } from '@/features/accesos';
+import { useBaseDatos, useCambiarBaseDatos } from '@/features/basedatos';
 import { formatDateTime } from '@/shared/utils';
 
 const TABS = [
     { id: 'usuarios', label: 'Usuarios', icon: Users },
     { id: 'roles', label: 'Roles', icon: ShieldCheck },
     { id: 'permisos', label: 'Permisos', icon: KeyRound },
+    { id: 'base-datos', label: 'Base de datos', icon: Database },
 ];
 
 const OPCIONES_PERMISO = [
@@ -60,12 +62,12 @@ function Cargando({ titulo, subtitulo }) {
     );
 }
 
-function Fallo({ onRetry }) {
+function Fallo({ onRetry, titulo, mensaje }) {
     return (
         <Card>
             <ErrorState
-                title="No fue posible cargar la configuración de accesos"
-                message="El backend no respondió con los usuarios, roles y permisos."
+                title={titulo ?? 'No fue posible cargar la configuración de accesos'}
+                message={mensaje ?? 'El backend no respondió con los usuarios, roles y permisos.'}
                 onRetry={onRetry}
             />
         </Card>
@@ -81,7 +83,7 @@ export function ConfiguracionPage() {
             <PageHeader
                 eyebrow="Accesos"
                 title="Configuración"
-                description="Quién entra, qué rol tiene y qué puede usar. Los permisos granulares se aplican sobre la persona, sin importar su rol."
+                description="Quién entra, qué rol tiene, qué puede usar y a qué base de datos apunta el sistema. Los permisos granulares se aplican sobre la persona, sin importar su rol."
             />
 
             <div className="config-tabs" role="tablist" aria-label="Secciones de configuración">
@@ -105,6 +107,7 @@ export function ConfiguracionPage() {
             ) : null}
             {tab === 'roles' ? <Roles /> : null}
             {tab === 'permisos' ? <Permisos /> : null}
+            {tab === 'base-datos' ? <BaseDatos /> : null}
         </div>
     );
 }
@@ -448,6 +451,151 @@ function Permisos() {
                     </div>
                 </div>
             ))}
+        </Card>
+    );
+}
+
+/** Traduce el fallo del cambio a algo que se pueda leer en la pestaña. */
+function motivoDeFallo(error) {
+    if (error?.status === 400) {
+        return 'El backend rechazó el cambio: revisa que el perfil destino esté completo en el archivo .env.';
+    }
+    if (error?.status === 403) {
+        return 'No tienes el permiso USUARIOS_ADMINISTRAR para mover la base de datos.';
+    }
+    if (error?.status === 0) {
+        return 'No fue posible conectar con el backend.';
+    }
+    return error?.message || 'No fue posible cambiar la base de datos.';
+}
+
+/**
+ * El switch de base de datos: mueve el backend y el CDC juntos hacia el otro perfil.
+ * Si el perfil destino no esta completo en el .env el interruptor queda quieto, para no
+ * dejar el sistema apuntando a un destino a medias.
+ */
+function BaseDatos() {
+    const { data: estado, isLoading, isError, refetch } = useBaseDatos();
+    const cambiar = useCambiarBaseDatos();
+
+    if (isLoading) {
+        return <Cargando titulo="Base de datos" subtitulo="Cargando los perfiles de conexión." />;
+    }
+    if (isError) {
+        return (
+            <Fallo
+                onRetry={() => refetch()}
+                titulo="No fue posible cargar la configuración de base de datos"
+                mensaje="El backend no respondió con los perfiles disponibles."
+            />
+        );
+    }
+
+    const activa = estado.activa;
+    const perfiles = estado.perfiles ?? [];
+    const nombreActiva = perfiles.find((perfil) => perfil.id === activa)?.nombre ?? `Perfil ${activa}`;
+    const destino = activa === 'A' ? 'B' : 'A';
+    const perfilDestino = perfiles.find((perfil) => perfil.id === destino);
+    const disponible = Boolean(perfilDestino?.configurado && perfilDestino?.cdcConfigurado);
+    const lado = (id) => (id === activa
+        ? 'config-base-lado config-base-lado-activo'
+        : 'config-base-lado');
+
+    return (
+        <>
+            <Card>
+                <CardHeader
+                    title="Base de datos"
+                    subtitle="El backend consulta y el CDC escucha la base seleccionada. La elección se guarda en el servidor y sobrevive a un reinicio."
+                    action={<Badge tone="info">{nombreActiva}</Badge>}
+                />
+
+                <div className="config-base">
+                    <span className={lado('A')}>Perfil A</span>
+                    <label className="interruptor">
+                        <input
+                            type="checkbox"
+                            checked={activa === 'B'}
+                            disabled={cambiar.isPending || !disponible}
+                            aria-label={`Cambiar la base de datos al perfil ${destino}`}
+                            onChange={(event) => cambiar.mutate(event.target.checked ? 'B' : 'A')}
+                        />
+                        <span className="interruptor-pista">
+                            <span className="interruptor-pestana" />
+                        </span>
+                    </label>
+                    <span className={lado('B')}>supervisa_Calidad</span>
+                </div>
+
+                {!disponible ? (
+                    <p className="config-aviso">
+                        El perfil {destino} no está completo en el servidor: faltan la URL, la
+                        contraseña o el host del CDC en el archivo .env.
+                    </p>
+                ) : null}
+                {cambiar.isError ? (
+                    <p className="config-aviso">{motivoDeFallo(cambiar.error)}</p>
+                ) : null}
+                {!estado.cdcHabilitado ? (
+                    <p className="config-base-nota">
+                        El CDC está apagado: el cambio alcanza solo a las consultas del backend.
+                    </p>
+                ) : null}
+            </Card>
+
+            <div className="config-base-perfiles">
+                {perfiles.map((perfil) => (
+                    <PerfilBase key={perfil.id} perfil={perfil} activo={perfil.id === activa} />
+                ))}
+            </div>
+        </>
+    );
+}
+
+/** A donde apunta cada perfil. Nunca trae las claves: solo lo que sirve para reconocer el destino. */
+function PerfilBase({ perfil, activo }) {
+    const incompleto = !perfil.configurado || !perfil.cdcConfigurado;
+    return (
+        <Card>
+            <CardHeader
+                title={perfil.nombre}
+                subtitle={activo ? 'Base en uso ahora' : 'Disponible para el cambio'}
+                action={(
+                    <Badge tone={activo ? 'success' : 'neutral'} dot={activo}>
+                        {activo ? 'Activo' : 'Inactivo'}
+                    </Badge>
+                )}
+            />
+            <div className="config-grupo">
+                <dl className="config-base-fichas">
+                    <div className="config-base-ficha">
+                        <dt>Consultas (JDBC)</dt>
+                        <dd>{perfil.jdbcUrl || 'Sin configurar'}</dd>
+                    </div>
+                    <div className="config-base-ficha">
+                        <dt>CDC (Debezium)</dt>
+                        <dd>
+                            {perfil.cdcHost
+                                ? `${perfil.cdcHost}:${perfil.cdcPort} / ${perfil.cdcDb || '—'}`
+                                : 'Sin configurar'}
+                        </dd>
+                    </div>
+                    <div className="config-base-ficha">
+                        <dt>Usuarios</dt>
+                        <dd>{perfil.jdbcUser || '—'} · {perfil.cdcUser || '—'}</dd>
+                    </div>
+                    <div className="config-base-ficha">
+                        <dt>Conexiones del pool</dt>
+                        <dd>{perfil.jdbcPool}</dd>
+                    </div>
+                </dl>
+                {incompleto ? (
+                    <p className="config-aviso">
+                        Perfil incompleto: revisa las variables{' '}
+                        {perfil.id === 'B' ? 'SUPERVISA_B_*' : 'SUPERVISA_*'} en el archivo .env.
+                    </p>
+                ) : null}
+            </div>
         </Card>
     );
 }

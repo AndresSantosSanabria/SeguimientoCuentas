@@ -42,6 +42,14 @@ public class SupervisorJdbcRepository implements SecretariasUsuarioResolver {
         return nombres;
     }
 
+    /** Descarta datos de alcance calculados contra el perfil anterior. */
+    public void invalidarCaches() {
+        secretariasCache.clear();
+        contratosCache.clear();
+        idCache.clear();
+        supervisadosCache.clear();
+    }
+
     public Long idPorCorreo(String correo) {
         if (correo == null || correo.isBlank()) return null;
         String clave = correo.trim().toLowerCase(java.util.Locale.ROOT);
