@@ -524,7 +524,7 @@ function BaseDatos() {
                             <span className="interruptor-pestana" />
                         </span>
                     </label>
-                    <span className={lado('B')}>supervisa_Calidad</span>
+                    <span className={lado('B')}>{perfiles.find((perfil) => perfil.id === 'B')?.nombre ?? 'Perfil B'}</span>
                 </div>
 
                 {!disponible ? (
@@ -573,7 +573,7 @@ function PerfilBase({ perfil, activo }) {
                         <dd>{perfil.jdbcUrl || 'Sin configurar'}</dd>
                     </div>
                     <div className="config-base-ficha">
-                        <dt>CDC (Debezium)</dt>
+                        <dt>CDC (pgoutput)</dt>
                         <dd>
                             {perfil.cdcHost
                                 ? `${perfil.cdcHost}:${perfil.cdcPort} / ${perfil.cdcDb || '—'}`
@@ -585,7 +585,7 @@ function PerfilBase({ perfil, activo }) {
                         <dd>{perfil.jdbcUser || '—'} · {perfil.cdcUser || '—'}</dd>
                     </div>
                     <div className="config-base-ficha">
-                        <dt>Conexiones del pool</dt>
+                        <dt>Conexiones SQL compartidas (sin CDC)</dt>
                         <dd>{perfil.jdbcPool}</dd>
                     </div>
                 </dl>

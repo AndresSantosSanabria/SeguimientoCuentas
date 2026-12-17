@@ -42,7 +42,9 @@ public class GecorDatabase {
         config.setJdbcUrl(properties.getUrl());
         config.setUsername(properties.getUsername());
         config.setPassword(properties.getPassword());
-        config.setMaximumPoolSize(Math.max(1, properties.getPoolSize()));
+        config.setMaximumPoolSize(properties.getPoolSize());
+        config.setMinimumIdle(0);
+        config.setIdleTimeout(30_000);
         config.setConnectionTimeout(10_000);
         config.setInitializationFailTimeout(-1);
         pool = new HikariDataSource(config);

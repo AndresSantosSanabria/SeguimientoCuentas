@@ -24,10 +24,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Traduce un evento de Debezium en un parche del indice en memoria.
+ * Traduce un evento de pgoutput en un parche del indice en memoria.
  *
- * El evento se interpreta por su operacion: `c`/`u`/`r` traen la fila nueva en payload.after y `d`
- * trae la eliminada en payload.before, asi que una baja también llega al indice en vez de perderse.
  * Aqui no se guarda estado propio: la ficha del contrato es la unica fuente de verdad, y el aviso
  * por WebSocket se arma a partir de ella. Por eso no queda nada que reconciliar contra la base.
  */
@@ -64,10 +62,10 @@ public class CdcEventService {
             this.nombre = nombre;
         }
 
-        /** El destino de Debezium es prefijo.esquema.tabla: se reconoce por el nombre de la tabla. */
+        /** El destino de pgoutput es esquema.tabla: se reconoce por el nombre de la tabla. */
         private static Tabla desde(String destino) {
             for (Tabla tabla : values()) {
-                if (destino.contains(tabla.nombre)) {
+                if (destino.endsWith("." + tabla.nombre)) {
                     return tabla;
                 }
             }
@@ -90,56 +88,40 @@ public class CdcEventService {
         this.progresoService = progresoService;
     }
 
-    public void procesarEvento(String destination, String value) {
-        try {
-            if (destination == null || value == null || destination.contains("heartbeat")) {
-                return;
-            }
-            JsonNode payload = objectMapper.readTree(value).path("payload");
-            String operacion = payload.path("op").asText("r");
-            boolean esBaja = "d".equals(operacion);
-
-            // En una baja la fila nueva no existe: payload.before es la que dice que se eliminó.
-            JsonNode fila = esBaja ? payload.path("before") : payload.path("after");
-            if (fila.isMissingNode() || fila.isNull()) {
-                return;
-            }
-
-            Tabla tabla = Tabla.desde(destination);
-            if (tabla == null) {
-                return;
-            }
-            if (tabla == Tabla.ESTADOS || tabla == Tabla.USUARIOS) {
-                if (tabla == Tabla.ESTADOS) {
-                    progresoService.recargarEstados();
-                } else {
-                    progresoService.actualizarSupervisor(fila.path("id").asLong(0),
-                            texto(fila.path("nombre")), esBaja);
-                }
-                indice.refrescarCatalogos();
-                log.info("Catalogo de {} actualizado por CDC", tabla == Tabla.ESTADOS ? "estados" : "supervisores");
-                return;
-            }
-
-            String noContrato = esBaja ? null : resolverContrato(tabla, fila);
-            String afectado = aplicar(tabla, esBaja, "c".equals(operacion), noContrato, fila);
-            if (afectado == null) {
-                return;
-            }
-
-            FichaContrato ficha = indice.buscar(afectado);
-            if (ficha == null) {
-                // Contrato fuera del resumen (sin contratista) o borrado: el indice ya lo dio de baja.
-                return;
-            }
-            log.info("CDC {} {} en {} - estado {} ({}) - {} cuentas radicadas, {} en mora",
-                    operacion, afectado, tabla.nombre, ficha.dto().getIdEstadoActual(),
-                    ficha.dto().getEstadoActual(), ficha.dto().getCuentasRegistradas(),
-                    ficha.dto().getCuentasEnMora());
-            notificar(afectado, tabla, ficha, fila);
-        } catch (Exception e) {
-            log.error("Error procesando evento CDC", e);
+    public void procesarFila(String destination, String operacion, JsonNode fila) {
+        boolean esBaja = "d".equals(operacion);
+        Tabla tabla = Tabla.desde(destination);
+        if (tabla == null) {
+            return;
         }
+        if (tabla == Tabla.ESTADOS || tabla == Tabla.USUARIOS) {
+            if (tabla == Tabla.ESTADOS) {
+                progresoService.recargarEstados();
+            } else {
+                progresoService.actualizarSupervisor(fila.path("id").asLong(0),
+                        texto(fila.path("nombre")), esBaja);
+            }
+            indice.refrescarCatalogos();
+            log.info("Catalogo de {} actualizado por CDC", tabla == Tabla.ESTADOS ? "estados" : "supervisores");
+            return;
+        }
+
+        String noContrato = esBaja ? null : resolverContrato(tabla, fila);
+        String afectado = aplicar(tabla, esBaja, "c".equals(operacion), noContrato, fila);
+        if (afectado == null) {
+            return;
+        }
+
+        FichaContrato ficha = indice.buscar(afectado);
+        if (ficha == null) {
+            // Contrato fuera del resumen (sin contratista) o borrado: el indice ya lo dio de baja.
+            return;
+        }
+        log.info("CDC {} {} en {} - estado {} ({}) - {} cuentas radicadas, {} en mora",
+                operacion, afectado, tabla.nombre, ficha.dto().getIdEstadoActual(),
+                ficha.dto().getEstadoActual(), ficha.dto().getCuentasRegistradas(),
+                ficha.dto().getCuentasEnMora());
+        notificar(afectado, tabla, ficha, fila);
     }
 
     /** ct_pago no guarda no_contrato: su FK se resuelve con el indice, que ya tiene el mapeo id -> contrato. */
@@ -351,7 +333,7 @@ public class CdcEventService {
         return texto.isBlank() ? null : texto;
     }
 
-    /** Debezium entrega las columnas date como dias desde el epoch. */
+    /** Acepta fechas ISO y dias desde el epoch. */
     private static LocalDate dia(JsonNode nodo) {
         if (nodo == null || nodo.isNull()) {
             return null;
@@ -370,7 +352,7 @@ public class CdcEventService {
         }
     }
 
-    /** Debezium entrega los timestamp sin zona como microsegundos desde el epoch. */
+    /** Acepta marcas de tiempo ISO y microsegundos desde el epoch. */
     private static LocalDateTime fecha(JsonNode nodo) {
         if (nodo == null || nodo.isNull()) {
             return null;

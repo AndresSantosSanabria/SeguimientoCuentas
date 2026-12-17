@@ -16,7 +16,8 @@ public class GecorProperties {
     private String url;
     private String username;
     private String password;
-    private int poolSize = 5;
+    private static final int MAX_CONEXIONES = 10;
+    private int poolSize = MAX_CONEXIONES;
     private long ttlSesionSegundos = 60;
     private boolean crearBase = true;
     private java.util.List<String> adminCorreos = java.util.List.of();
@@ -59,7 +60,7 @@ public class GecorProperties {
     }
 
     public void setPoolSize(int poolSize) {
-        this.poolSize = poolSize;
+        this.poolSize = Math.max(1, Math.min(MAX_CONEXIONES, poolSize));
     }
 
     public long getTtlSesionSegundos() {

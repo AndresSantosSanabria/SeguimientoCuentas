@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.0</version>
+		<version>4.1.4</version>
 		<relativePath/>
 	</parent>
 	<groupId>com.sgcc</groupId>
@@ -25,8 +25,6 @@
 
 	<properties>
 		<java.version>17</java.version>
-		<kafka.version>3.9.0</kafka.version>
-		<debezium.version>2.7.0.Final</debezium.version>
 	</properties>
 
 	<dependencyManagement>
@@ -50,16 +48,6 @@
 				<groupId>com.sgcc</groupId>
 				<artifactId>seguimientocuentas-cdc</artifactId>
 				<version>${project.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.apache.kafka</groupId>
-				<artifactId>connect-runtime</artifactId>
-				<version>${kafka.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.apache.kafka</groupId>
-				<artifactId>connect-json</artifactId>
-				<version>${kafka.version}</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>

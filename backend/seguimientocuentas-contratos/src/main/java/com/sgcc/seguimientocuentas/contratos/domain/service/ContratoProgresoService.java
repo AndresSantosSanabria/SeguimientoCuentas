@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Lee la base y la traduce a fichas en memoria. Es el unico sitio que toca SQL para el resumen:
  * se llama al arrancar, cuando el CDC menciona un contrato que no esta en memoria, y cuando el
- * motor Debezium se reconecta. El resto del tiempo el CDC parcha las fichas sin consultar nada.
+ * motor pgoutput se reconecta. El resto del tiempo el CDC parcha las fichas sin consultar nada.
  */
 @Service
 public class ContratoProgresoService {

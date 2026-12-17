@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1.7
 
 # ============================================
-# Backend: Spring Boot + CDC Debezium embebido
+# Backend: Spring Boot + CDC pgoutput
 # ============================================
 FROM eclipse-temurin:17-jdk-alpine AS build
+
+RUN apk upgrade --no-cache
 
 WORKDIR /workspace
 
@@ -24,14 +26,15 @@ COPY backend/seguimientocuentas-cdc/src seguimientocuentas-cdc/src
 COPY backend/seguimientocuentas-app/src seguimientocuentas-app/src
 
 RUN --mount=type=cache,target=/root/.m2 \
-    ./mvnw -B -q -DskipTests package
+    ./mvnw -B -ntp package
 
 # ============================================
 # Runtime
 # ============================================
 FROM eclipse-temurin:17-jre-alpine AS runtime
 
-RUN apk add --no-cache curl tzdata \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache curl tzdata \
     && addgroup -S app \
     && adduser -S app -G app
 

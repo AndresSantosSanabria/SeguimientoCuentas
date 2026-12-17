@@ -48,7 +48,6 @@ class BaseDatosPerfilesTest {
         p.put("supervisa.basedatos.b.jdbc-url", "jdbc:postgresql://172.20.6.59:5432/supervisa");
         p.put("supervisa.basedatos.b.jdbc-user", "supervisa_lectura");
         p.put("supervisa.basedatos.b.jdbc-password", "clave-qa");
-        p.put("supervisa.basedatos.b.jdbc-pool", 2);
         p.put("supervisa.basedatos.b.cdc-host", "172.20.6.59");
         p.put("supervisa.basedatos.b.cdc-user", "supervisa_lectura");
         p.put("supervisa.basedatos.b.cdc-password", "clave-qa");
@@ -64,8 +63,8 @@ class BaseDatosPerfilesTest {
         assertEquals("local", perfiles.getA().getCdcHost());
         assertEquals("supervisa_lectura", perfiles.getB().getJdbcUser());
         assertEquals("172.20.6.59", perfiles.getB().getCdcHost());
-        assertEquals(2, perfiles.getB().getJdbcPool());
-        assertEquals(10, perfiles.getA().getJdbcPool());
+        assertEquals(1, perfiles.getB().getJdbcPool());
+        assertEquals(1, perfiles.getA().getJdbcPool());
         assertTrue(perfiles.getA().jdbcConfigurado());
         assertTrue(perfiles.getB().cdcConfigurado());
     }
@@ -78,14 +77,12 @@ class BaseDatosPerfilesTest {
         BaseDatosPerfiles.Conexion conexion = perfiles.conexionActiva();
         assertEquals("local", conexion.host());
         assertEquals("supervisa", conexion.base());
-        // Cada base tiene su LSN: los offsets nunca se comparten entre perfiles.
-        assertTrue(conexion.offsets().endsWith("cdc-offsets.dat"));
 
         perfiles.cambiar("B");
         BaseDatosPerfiles.Conexion alterna = perfiles.conexionActiva();
         assertEquals("172.20.6.59", alterna.host());
         assertEquals("supervisa_lectura", alterna.usuario());
-        assertFalse(alterna.offsets().equals(conexion.offsets()));
+        assertFalse(alterna.host().equals(conexion.host()));
     }
 
     @Test

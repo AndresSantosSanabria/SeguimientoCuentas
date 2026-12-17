@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * El resumen completo de los contratos, vivo y en memoria. La base se lee una sola vez al arrancar
- * (y cuando el motor CDC se reconecta); despues de eso cada evento de Debezium parchea la ficha de
+ * (y cuando el motor CDC se reconecta); despues de eso cada evento de pgoutput parchea la ficha de
  * su contrato y sube la version, asi que nadie tiene por que volver a consultar.
  *
  * Unica excepcion: ct_t_supervision tiene 222.000 filas y su agregacion no cabe en memoria, asi que
@@ -61,7 +61,7 @@ public class ContratoResumenIndex {
         this.progresoService = progresoService;
     }
 
-    /** Tablas cuyos eventos el indice sabe aprovechar; si Debezium no monitorea una, el indice se desfasa. */
+    /** Tablas cuyos eventos el indice sabe aprovechar; si pgoutput no monitorea una, el indice se desfasa. */
     public static List<String> tablasRequeridas() {
         return List.of(
                 "contratacion.ct_t_contrato_sap",
@@ -87,7 +87,7 @@ public class ContratoResumenIndex {
         }
     }
 
-    public void cargar() {
+    public synchronized void cargar() {
         progresoService.recargarCatalogosDesdeBaseActiva();
         List<FichaContrato> cargadas = progresoService.cargarFichas();
         fichas.clear();

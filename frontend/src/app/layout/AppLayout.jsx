@@ -23,7 +23,7 @@ export function AppLayout() {
 
         <footer className="app-footer">
           <span>GE-COR · Seguimiento de contratos</span>
-          <span>Datos servidos por el backend Spring Boot + CDC Debezium</span>
+          <span>Seguimiento de cuentas y contratos</span>
         </footer>
       </div>
     </div>

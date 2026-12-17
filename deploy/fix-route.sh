@@ -1,5 +1,5 @@
 #!/bin/sh
-# Repone la ruta del host de Docker hacia el Keycloak corporativo.
+# Repone la ruta del host de Docker hacia Keycloak y SUPERVISA B.
 #
 # Problema: si alguna red bridge de Docker usa la subred 172.20.0.0/16 (la
 # misma que usa la red corporativa donde vive el Keycloak), el host de Docker
@@ -60,5 +60,10 @@ asegurar_ruta() {
 
 while true; do
   asegurar_ruta
+  # Solo corregir la IP de SUPERVISA si Docker la envia a un puente local.
+  if [ -n "${SUPERVISA_B_CDC_HOST:-}" ] &&
+     ip route get "$SUPERVISA_B_CDC_HOST" 2>/dev/null | grep -q ' dev br-'; then
+    TARGET="$SUPERVISA_B_CDC_HOST" PREFIX=32 asegurar_ruta
+  fi
   sleep "$INTERVAL"
 done

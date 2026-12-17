@@ -3,297 +3,178 @@ package com.sgcc.seguimientocuentas.cdc.adapter.in;
 import com.sgcc.seguimientocuentas.cdc.application.CdcEventService;
 import com.sgcc.seguimientocuentas.common.basedatos.BaseDatosPerfiles;
 import com.sgcc.seguimientocuentas.contratos.application.ContratoResumenIndex;
-import io.debezium.engine.DebeziumEngine;
-import io.debezium.engine.ChangeEvent;
-import io.debezium.engine.format.Json;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import org.postgresql.PGConnection;
+import org.postgresql.replication.LogSequenceNumber;
+import org.postgresql.replication.PGReplicationStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
+import java.nio.ByteBuffer;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.HashSet;
 import java.util.Properties;
+import java.util.concurrent.TimeUnit;
 
-/**
- * El oido del sistema sobre el WAL de PostgreSQL.
- *
- * El motor Debezium corre en su propio hilo daemon y se reinicia con espera creciente cada vez que
- * cae. Antes de volver a escuchar recarga el indice desde la base: lo que paso mientras el motor
- * estuvo fuera ya no lo trae el WAL, y asi el indice no necesita ninguna reconciliacion periodica.
- * Requiere wal_level = logical. Se apaga con cdc.enabled=false.
- *
- * La conexion no es fija: sale del perfil activo de {@link BaseDatosPerfiles}, asi que cuando la
- * configuracion cambia de base el motor se cierra y vuelve a arrancar contra el destino nuevo
- * (ver {@link #reconectar()}). El resto de los ajustes de Debezium (esquemas, tablas, slot) son
- * los mismos en los dos perfiles.
- */
+/** Un unico lector serial para ambos perfiles. La preparacion y el WAL usan la misma sesion. */
 @Component
 @ConditionalOnProperty(name = "cdc.enabled", havingValue = "true", matchIfMissing = true)
 public class CDCListener {
-
     private static final Logger log = LoggerFactory.getLogger(CDCListener.class);
-
-    private static final long ESPERA_BASE_MS = 5_000;
-    private static final long ESPERA_MAXIMA_MS = 60_000;
-    private static final long CONEXION_ESTABLE_MS = 60_000;
-
-    private final CdcEventService cdcEventService;
+    private final CdcEventService eventos;
     private final ContratoResumenIndex indice;
     private final BaseDatosPerfiles perfiles;
-
-    @Value("${debezium.topic.prefix}")
-    private String topicPrefix;
-
-    @Value("${debezium.slot.name}")
-    private String slotName;
-
-    @Value("${debezium.plugin.name}")
-    private String pluginName;
-
-    @Value("${debezium.schema.include.list}")
-    private String schemaList;
-
-    @Value("${debezium.table.include.list}")
-    private String tableList;
-
-    @Value("${debezium.snapshot.mode}")
-    private String snapshotMode;
-
-    @Value("${debezium.heartbeat.interval.ms}")
-    private String heartbeatInterval;
-
-    @Value("${debezium.publication.autocreate.mode}")
-    private String publicationAutocreateMode;
-
-    @Value("${debezium.engine.name}")
-    private String engineName;
-
-    @Value("${debezium.connector.class}")
-    private String connectorClass;
-
-    @Value("${debezium.bootstrap.servers}")
-    private String bootstrapServers;
-
-    /** Protege el ciclo de vida del motor: quien cambia la base cierra el motor bajo este candado. */
-    private final Object candado = new Object();
-
-    private volatile DebeziumEngine<ChangeEvent<String, String>> engine;
+    private final Thread lector = new Thread(this::escuchar, "contrato-cdc");
     private volatile boolean detenido;
 
-    /** Se sube en cada cambio de base para que el hilo sepa que el motor que corre quedo viejo. */
-    private volatile long generacion;
+    @Value("${cdc.slot:contratistas_slot}")
+    private String slot;
 
-    public CDCListener(CdcEventService cdcEventService, ContratoResumenIndex indice,
-                       BaseDatosPerfiles perfiles) {
-        this.cdcEventService = cdcEventService;
+    @Value("${cdc.publicacion:dbz_publication}")
+    private String publicacion;
+
+    public CDCListener(CdcEventService eventos, ContratoResumenIndex indice, BaseDatosPerfiles perfiles) {
+        this.eventos = eventos;
         this.indice = indice;
         this.perfiles = perfiles;
     }
 
-    /**
-     * El indice se lleno en su propio @PostConstruct, y Spring lo construye antes que a este bean
-     * porque depende de el: el motor nunca alcanza a parchear un indice vacio.
-     */
     @PostConstruct
     public void start() {
-        reportarCoberturaDeTablas();
-        Thread hilo = new Thread(this::escuchar, "contrato-cdc");
-        hilo.setDaemon(true);
-        hilo.start();
-    }
-
-    /**
-     * Cierra el motor en marcha para que el hilo lo vuelva a construir con la base activa.
-     * No espera a que arranque el nuevo: solo garantiza que el viejo dejo de traer eventos.
-     */
-    public void reconectar() {
-        synchronized (candado) {
-            generacion++;
-            cerrarMotor();
-            log.info("CDC: cambio de base solicitado, el motor volvera a escuchar contra el perfil {}",
-                    perfiles.activa());
+        if (!slot.matches("[a-z0-9_]{1,63}") || !publicacion.matches("[a-z_][a-z0-9_]{0,62}")) {
+            throw new IllegalArgumentException("Nombre de ranura o publicacion no valido");
         }
+        lector.setDaemon(true);
+        lector.start();
     }
 
     private void escuchar() {
-        long espera = ESPERA_BASE_MS;
+        int demora = 5;
         while (!detenido) {
-            long generacionLeida;
-            DebeziumEngine<ChangeEvent<String, String>> motor;
-            BaseDatosPerfiles.Conexion conexion;
-            synchronized (candado) {
-                if (detenido) {
-                    return;
+            long version = perfiles.generacion();
+            try (Connection conexion = abrir(perfiles.conexionActiva())) {
+                if (!vigente(version)) continue;
+                LogSequenceNumber inicio = preparar(conexion);
+                // Capturar la posicion antes de cargar para incluir cambios concurrentes.
+                synchronized (this) {
+                    if (!vigente(version)) continue;
+                    indice.cargar();
                 }
-                // La generacion se lee junto al destino para que el motor siempre salga pareado
-                // con ella: si alguien cambia la base despues, el cambio se detecta abajo.
-                generacionLeida = generacion;
-                conexion = perfiles.conexionActiva();
-                motor = construirMotor(conexion);
-                engine = motor;
-            }
-            log.info("Motor CDC en marcha: {}:{} / {}", conexion.host(), conexion.puerto(), conexion.base());
-
-            long inicio = System.currentTimeMillis();
-            try {
-                motor.run();
-            } catch (Exception e) {
-                log.warn("El motor CDC se detuvo: {}", e.getMessage());
-            } finally {
-                synchronized (candado) {
-                    cerrarMotor();
+                try (PGReplicationStream flujo = conexion.unwrap(PGConnection.class).getReplicationAPI()
+                        .replicationStream().logical().withSlotName(slot).withStartPosition(inicio)
+                        .withSlotOption("proto_version", 1).withSlotOption("publication_names", publicacion)
+                        .withStatusInterval(10, TimeUnit.SECONDS).start()) {
+                    log.info("Leyendo WAL de SUPERVISA en el perfil {}", perfiles.activa());
+                    demora = 5;
+                    consumir(flujo, version);
                 }
-            }
-            if (detenido) {
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 return;
+            } catch (Exception e) {
+                if (!vigente(version)) continue;
+                log.warn("CDC desconectado, nuevo intento en {} s: {}", demora, e.getMessage());
+                synchronized (this) {
+                    try {
+                        if (vigente(version)) wait(demora * 1000L);
+                    } catch (InterruptedException interrumpido) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+                demora = Math.min(60, demora * 2);
             }
+        }
+    }
 
-            // Cambio de base: no hay espera ni recarga, porque quien cambio la base ya recargo el
-            // indice contra el destino nuevo y este motor quedo escuchando al anterior.
-            if (generacion != generacionLeida) {
-                espera = ESPERA_BASE_MS;
+    private boolean vigente(long version) {
+        return !detenido && version == perfiles.generacion();
+    }
+
+    private static Connection abrir(BaseDatosPerfiles.Conexion c) throws SQLException {
+        Properties p = new Properties();
+        p.setProperty("user", c.usuario());
+        p.setProperty("password", c.password());
+        p.setProperty("replication", "database");
+        p.setProperty("preferQueryMode", "simple");
+        p.setProperty("assumeMinServerVersion", "10");
+        p.setProperty("ApplicationName", "ge-cor-cdc");
+        p.setProperty("connectTimeout", "10");
+        p.setProperty("tcpKeepAlive", "true");
+        return DriverManager.getConnection("jdbc:postgresql://" + c.host() + ":" + c.puerto() + "/" + c.base(), p);
+    }
+
+    private LogSequenceNumber preparar(Connection conexion) throws SQLException {
+        try (Statement sql = conexion.createStatement()) {
+            sql.execute("SET DateStyle TO ISO, YMD");
+            var faltantes = new HashSet<>(ContratoResumenIndex.tablasRequeridas());
+            boolean existe;
+            try (var r = sql.executeQuery("SELECT 1 FROM pg_publication WHERE pubname = '" + publicacion + "'")) {
+                existe = r.next();
+            }
+            if (existe) {
+                try (var r = sql.executeQuery("SELECT schemaname, tablename FROM pg_publication_tables "
+                        + "WHERE pubname = '" + publicacion + "'")) {
+                    while (r.next()) faltantes.remove(r.getString(1) + "." + r.getString(2));
+                }
+                if (!faltantes.isEmpty()) throw new SQLException("Faltan tablas en " + publicacion + ": " + faltantes);
+            } else {
+                sql.execute("CREATE PUBLICATION " + publicacion + " FOR TABLE " + String.join(", ", faltantes));
+            }
+            try (var r = sql.executeQuery("SELECT plugin, database, active FROM pg_replication_slots "
+                    + "WHERE slot_name = '" + slot + "'")) {
+                existe = r.next();
+                if (existe && (!"pgoutput".equals(r.getString(1)) || !conexion.getCatalog().equals(r.getString(2))
+                        || r.getBoolean(3))) {
+                    throw new SQLException("Ranura ocupada o incompatible: " + slot);
+                }
+            }
+            if (!existe) {
+                conexion.unwrap(PGConnection.class).getReplicationAPI().createReplicationSlot()
+                        .logical().withSlotName(slot).withOutputPlugin("pgoutput").make();
+            }
+            try (var r = sql.executeQuery("IDENTIFY_SYSTEM")) {
+                if (!r.next()) throw new SQLException("No se obtuvo la posicion WAL");
+                return LogSequenceNumber.valueOf(r.getString(3));
+            }
+        }
+    }
+
+    private void consumir(PGReplicationStream flujo, long version) throws SQLException, InterruptedException {
+        PgOutput decoder = new PgOutput(eventos);
+        while (vigente(version)) {
+            ByteBuffer mensaje = flujo.readPending();
+            if (mensaje == null) {
+                if (flujo.isClosed()) throw new SQLException("Se cerro el flujo de replicacion");
+                Thread.sleep(20);
                 continue;
             }
-
-            if (System.currentTimeMillis() - inicio > CONEXION_ESTABLE_MS) {
-                espera = ESPERA_BASE_MS;
-            }
-            if (!esperarHastaCambio(espera, generacionLeida)) {
-                return;
-            }
-            if (generacion != generacionLeida) {
-                // El cambio llego mientras el motor estaba caido: se arranca de nuevo sin esperar
-                // mas y sin recargar otra vez el indice, que quien cambio la base ya lo hizo.
-                espera = ESPERA_BASE_MS;
-                continue;
-            }
-            espera = Math.min(espera * 2, ESPERA_MAXIMA_MS);
-            recargarIndice();
-        }
-    }
-
-    /**
-     * Duerme el tiempo de espera, pero despierta apenas cambie la base: el switch no tiene por
-     * que esperar la espera completa del reintento para que el CDC escuche el destino nuevo.
-     *
-     * @return {@code false} si el hilo fue interrumpido o el sistema se esta parando.
-     */
-    private boolean esperarHastaCambio(long millis, long generacionLeida) {
-        long fin = System.currentTimeMillis() + millis;
-        while (System.currentTimeMillis() < fin) {
-            if (detenido) {
-                return false;
-            }
-            if (generacion != generacionLeida) {
-                return true;
-            }
-            long tramo = Math.min(fin - System.currentTimeMillis(), 500);
-            if (tramo <= 0) {
-                break;
-            }
-            if (!dormir(tramo)) {
-                return false;
+            synchronized (this) {
+                if (!vigente(version)) return;
+                LogSequenceNumber fin = decoder.recibir(mensaje);
+                if (fin != null) {
+                    flujo.setAppliedLSN(fin);
+                    flujo.setFlushedLSN(fin);
+                }
             }
         }
-        return !detenido;
     }
 
-    private boolean dormir(long millis) {
-        try {
-            Thread.sleep(millis);
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-    }
-
-    private void recargarIndice() {
-        try {
-            indice.cargar();
-            log.info("Indice recargado despues de la caida del CDC; el motor vuelve a escuchar desde el WAL");
-        } catch (Exception e) {
-            log.warn("No se pudo recargar el indice: {}", e.getMessage());
-        }
-    }
-
-    private DebeziumEngine<ChangeEvent<String, String>> construirMotor(BaseDatosPerfiles.Conexion conexion) {
-        Properties props = new Properties();
-        props.setProperty("name", engineName);
-        props.setProperty("connector.class", connectorClass);
-        props.setProperty("database.hostname", conexion.host());
-        props.setProperty("bootstrap.servers", bootstrapServers);
-        // Cada base tiene su propio LSN, asi que cada perfil guarda sus offsets aparte.
-        props.setProperty("offset.storage.file.filename", conexion.offsets());
-        props.setProperty("database.port", conexion.puerto());
-        props.setProperty("database.user", conexion.usuario());
-        props.setProperty("database.password", conexion.password());
-        props.setProperty("database.dbname", conexion.base());
-        props.setProperty("topic.prefix", topicPrefix);
-        props.setProperty("slot.name", slotName);
-        props.setProperty("plugin.name", pluginName);
-        props.setProperty("schema.include.list", schemaList);
-        props.setProperty("table.include.list", tableList);
-        props.setProperty("snapshot.mode", snapshotMode);
-        props.setProperty("heartbeat.interval.ms", heartbeatInterval);
-        props.setProperty("publication.autocreate.mode", publicationAutocreateMode);
-        props.setProperty("errors.log.enable", "true");
-        props.setProperty("errors.tolerance", "all");
-
-        return DebeziumEngine.create(Json.class)
-                .using(props)
-                .notifying(this::handleChangeEvent)
-                .build();
-    }
-
-    /**
-     * Lo que la proyeccion necesita frente a lo que Debezium trae: si falta una tabla, el indice se
-     * desfasaria en silencio, asi que se avisa apenas se enciende el motor.
-     */
-    private void reportarCoberturaDeTablas() {
-        log.info("========================================");
-        log.info("CDC LISTENER INICIADO");
-        log.info("Tablas monitoreadas: {}", tableList);
-        List<String> faltantes = ContratoResumenIndex.tablasRequeridas().stream()
-                .filter(tabla -> !tableList.contains(tabla))
-                .toList();
-        if (faltantes.isEmpty()) {
-            log.info("Cobertura completa: las {} tablas que necesita la proyeccion estan en el log",
-                    ContratoResumenIndex.tablasRequeridas().size());
-        } else {
-            log.warn("Faltan en debezium.table.include.list (el indice no se enterara de estos cambios): {}",
-                    String.join(", ", faltantes));
-            log.warn("Agreguelas tambien a la publicacion: ALTER PUBLICATION dbz_publication ADD TABLE ...");
-        }
-        log.info("========================================");
-    }
-
-    private void handleChangeEvent(ChangeEvent<String, String> recordChangeEvent) {
-        cdcEventService.procesarEvento(recordChangeEvent.destination(), recordChangeEvent.value());
-    }
-
-    private void cerrarMotor() {
-        DebeziumEngine<ChangeEvent<String, String>> actual = engine;
-        if (actual != null) {
-            engine = null;
-            try {
-                actual.close();
-            } catch (Exception e) {
-                log.warn("Al cerrar el motor CDC: {}", e.getMessage());
-            }
-        }
+    /** Espera cualquier parche en curso. El mismo hilo cierra el flujo viejo antes de abrir otro. */
+    public synchronized void reconectar() {
+        notifyAll();
     }
 
     @PreDestroy
     public void stop() {
-        synchronized (candado) {
-            detenido = true;
-            generacion++;
-            cerrarMotor();
-        }
-        log.info("CDC Listener detenido");
+        detenido = true;
+        lector.interrupt();
     }
 }

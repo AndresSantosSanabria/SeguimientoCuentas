@@ -1,0 +1,128 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='948' viewBox='0 0 1200 948' font-family='Calibri, Arial, sans-serif' stroke-linejoin='round' stroke-linecap='round' role='img' aria-labelledby='title desc'>
+<title id='title'>Arquitectura tecnológica de GE-COR</title><desc id='desc'>El navegador usa Keycloak para autenticarse. Nginx sirve React y comunica la API y el WebSocket con Spring Boot. El backend consulta SUPERVISA, la base de accesos y el volumen del perfil activo. El servicio route-fixer gestiona las rutas del host.</desc>
+<rect x='0' y='0' width='1200' height='948' rx='0' fill='#FFFFFF' stroke='none' stroke-width='2.5'/>
+<rect x='6' y='6' width='422' height='133' rx='17' fill='#EEF5FA' stroke='#BDD0DE' stroke-width='2.5'/>
+<rect x='772' y='6' width='422' height='133' rx='17' fill='#EEF5FA' stroke='#BDD0DE' stroke-width='2.5'/>
+<rect x='32' y='36' width='74' height='74' rx='15' fill='#D9E9F5' stroke='none' stroke-width='2.5'/>
+<rect x='798' y='36' width='74' height='74' rx='15' fill='#D9E9F5' stroke='none' stroke-width='2.5'/>
+<rect x='45' y='53' width='48' height='39' rx='5' fill='none' stroke='#193E64' stroke-width='3.5'/>
+<path d='M45 65 L93 65' fill='none' stroke='#193E64' stroke-width='3'/>
+<ellipse cx='53' cy='59' rx='2' ry='2' fill='#193E64' stroke='none' stroke-width='3'/>
+<ellipse cx='60' cy='59' rx='2' ry='2' fill='#193E64' stroke='none' stroke-width='3'/>
+<path d='M58 76 L66 83 L81 72' fill='none' stroke='#193E64' stroke-width='3'/>
+<path d='M835 48 L857 56 L857 71' fill='none' stroke='#193E64' stroke-width='3.8'/>
+<path d='M857 71 C856 83 847 94 835 99' fill='none' stroke='#193E64' stroke-width='3.8'/>
+<path d='M835 99 C823 94 814 83 813 71' fill='none' stroke='#193E64' stroke-width='3.8'/>
+<path d='M813 71 L813 56 L835 48' fill='none' stroke='#193E64' stroke-width='3.8'/>
+<path d='M825 72 L832 79 L846 64' fill='none' stroke='#193E64' stroke-width='4'/>
+<text x='128' y='68' fill='#193E64' font-size='37' font-weight='700' text-anchor='start'>Navegador</text>
+<text x='128' y='104' fill='#36556E' font-size='28' font-weight='400' text-anchor='start'>Aplicación React</text>
+<text x='894' y='68' fill='#193E64' font-size='37' font-weight='700' text-anchor='start'>Keycloak</text>
+<text x='894' y='104' fill='#36556E' font-size='28' font-weight='400' text-anchor='start'>Identidad y claves</text>
+<text x='600' y='49' fill='#193E64' font-size='29' font-weight='700' text-anchor='middle'>Inicio de sesión</text>
+<path d='M444 72 L757 72' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M432 72 L448 81 L448 63 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<path d='M768 72 L752 63 L752 81 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<text x='600' y='114' fill='#36556E' font-size='26' font-weight='400' text-anchor='middle'>OIDC con PKCE</text>
+<path d='M77 155 L77 274' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M77 143 L68 159 L86 159 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<path d='M77 285 L86 269 L68 269 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<text x='103' y='205' fill='#36556E' font-size='26' font-weight='700' text-anchor='start'>HTTP y</text>
+<text x='103' y='236' fill='#36556E' font-size='26' font-weight='700' text-anchor='start'>WebSocket</text>
+<path d='M341 286 L341 225' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M341 225 C341 217 345 213 353 213' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M353 213 L842 213' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M842 213 C850 213 854 209 854 201' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M854 201 L854 155' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M854 142 L845 158 L863 158 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<text x='600' y='195' fill='#355D82' font-size='27' font-weight='700' text-anchor='middle'>Canje de código</text>
+<text x='600' y='254' fill='#36556E' font-size='26' font-weight='400' text-anchor='middle'>Proxy /oidc/token</text>
+<path d='M1123 286 L1123 154' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M1123 143 L1114 159 L1132 159 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<text x='993' y='222' fill='#36556E' font-size='26' font-weight='700' text-anchor='middle'>Consulta JWKS</text>
+<rect x='6' y='289' width='422' height='174' rx='17' fill='#096B78' stroke='none' stroke-width='2.5'/>
+<rect x='772' y='289' width='422' height='174' rx='17' fill='#193E64' stroke='none' stroke-width='2.5'/>
+<rect x='32' y='316' width='56' height='37' rx='6' fill='none' stroke='#FFFFFF' stroke-width='3.4'/>
+<path d='M44 328 L74 328' fill='none' stroke='#FFFFFF' stroke-width='3.5'/>
+<ellipse cx='45' cy='342' rx='2.6' ry='2.6' fill='#FFFFFF' stroke='none' stroke-width='3'/>
+<ellipse cx='55' cy='342' rx='2.6' ry='2.6' fill='#FFFFFF' stroke='none' stroke-width='3'/>
+<path d='M66 342 L75 342' fill='none' stroke='#FFFFFF' stroke-width='3.5'/>
+<text x='110' y='348' fill='#FFFFFF' font-size='39' font-weight='700' text-anchor='start'>Nginx</text>
+<rect x='314' y='314' width='87' height='42' rx='10' fill='#E0F4F1' stroke='none' stroke-width='2.5'/>
+<text x='357' y='344' fill='#096B78' font-size='28' font-weight='700' text-anchor='middle'>:80</text>
+<path d='M33 372 L401 372' fill='none' stroke='#68B4B8' stroke-width='2'/>
+<text x='33' y='411' fill='#FFFFFF' font-size='30' font-weight='700' text-anchor='start'>Interfaz y proxy inverso</text>
+<text x='33' y='443' fill='#DFEFF1' font-size='26' font-weight='400' text-anchor='start'>Contenido estático de React</text>
+<path d='M814 320 L798 335 L814 350' fill='none' stroke='#FFFFFF' stroke-width='4'/>
+<path d='M836 320 L852 335 L836 350' fill='none' stroke='#FFFFFF' stroke-width='4'/>
+<path d='M830 316 L820 354' fill='none' stroke='#FFFFFF' stroke-width='3.5'/>
+<text x='869' y='347' fill='#FFFFFF' font-size='37' font-weight='700' text-anchor='start'>Spring Boot</text>
+<rect x='1082' y='314' width='91' height='42' rx='10' fill='#DBEBF7' stroke='none' stroke-width='2.5'/>
+<text x='1127' y='344' fill='#193E64' font-size='27' font-weight='700' text-anchor='middle'>:8080</text>
+<path d='M798 372 L1168 372' fill='none' stroke='#7391AD' stroke-width='2'/>
+<text x='798' y='411' fill='#FFFFFF' font-size='30' font-weight='700' text-anchor='start'>API e índice de contratos</text>
+<text x='798' y='443' fill='#E2EFF8' font-size='26' font-weight='400' text-anchor='start'>Lector CDC y validación JWT</text>
+<text x='600' y='326' fill='#193E64' font-size='28' font-weight='700' text-anchor='middle'>REST   /api/</text>
+<path d='M432 348 L757 348' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M768 348 L752 339 L752 357 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<text x='600' y='404' fill='#096B78' font-size='28' font-weight='700' text-anchor='middle'>WebSocket   /ws/cdc</text>
+<path d='M444 426 L757 426' fill='none' stroke='#096B78' stroke-width='4'/>
+<path d='M432 426 L448 435 L448 417 Z' fill='#096B78' stroke='none' stroke-width='0'/>
+<path d='M768 426 L752 417 L752 435 Z' fill='#096B78' stroke='none' stroke-width='0'/>
+<path d='M833 478 L833 519' fill='none' stroke='#096B78' stroke-width='4'/>
+<path d='M833 519 C833 528 829 532 820 532' fill='none' stroke='#096B78' stroke-width='4'/>
+<path d='M820 532 L201 532' fill='none' stroke='#096B78' stroke-width='4'/>
+<path d='M201 532 C192 532 188 536 188 545' fill='none' stroke='#096B78' stroke-width='4'/>
+<path d='M188 545 L188 615' fill='none' stroke='#096B78' stroke-width='4'/>
+<path d='M833 466 L824 482 L842 482 Z' fill='#096B78' stroke='none' stroke-width='0'/>
+<path d='M188 627 L197 611 L179 611 Z' fill='#096B78' stroke='none' stroke-width='0'/>
+<text x='508' y='514' fill='#096B78' font-size='27' font-weight='700' text-anchor='middle'>JDBC y replicación pgoutput</text>
+<path d='M966 478 L966 570' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M966 570 C966 579 962 583 953 583' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M953 583 L613 583' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M613 583 C604 583 600 587 600 596' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M600 596 L600 615' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M966 466 L957 482 L975 482 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<path d='M600 627 L609 611 L591 611 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<text x='760' y='570' fill='#355D82' font-size='26' font-weight='700' text-anchor='middle'>JDBC</text>
+<path d='M1132 478 L1132 616' fill='none' stroke='#355D82' stroke-width='4'/>
+<path d='M1132 466 L1123 482 L1141 482 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<path d='M1132 627 L1141 611 L1123 611 Z' fill='#355D82' stroke='none' stroke-width='0'/>
+<text x='1051' y='554' fill='#355D82' font-size='26' font-weight='700' text-anchor='middle'>Perfil</text>
+<rect x='6' y='631' width='368' height='179' rx='15' fill='#F0F8F8' stroke='#93C5C6' stroke-width='2.5'/>
+<rect x='416' y='631' width='368' height='179' rx='15' fill='#F5F8FC' stroke='#BDD0DE' stroke-width='2.5'/>
+<rect x='826' y='631' width='368' height='179' rx='15' fill='#F5F8FC' stroke='#BDD0DE' stroke-width='2.5'/>
+<ellipse cx='58' cy='666' rx='21' ry='8' fill='none' stroke='#096B78' stroke-width='3.6'/>
+<path d='M37 681 C37 692 79 692 79 681' fill='none' stroke='#096B78' stroke-width='3.6'/>
+<path d='M37 696 C37 707 79 707 79 696' fill='none' stroke='#096B78' stroke-width='3.6'/>
+<path d='M37 666 L37 696' fill='none' stroke='#096B78' stroke-width='3.6'/>
+<path d='M79 666 L79 696' fill='none' stroke='#096B78' stroke-width='3.6'/>
+<ellipse cx='468' cy='666' rx='21' ry='8' fill='none' stroke='#193E64' stroke-width='3.6'/>
+<path d='M447 681 C447 692 489 692 489 681' fill='none' stroke='#193E64' stroke-width='3.6'/>
+<path d='M447 696 C447 707 489 707 489 696' fill='none' stroke='#193E64' stroke-width='3.6'/>
+<path d='M447 666 L447 696' fill='none' stroke='#193E64' stroke-width='3.6'/>
+<path d='M489 666 L489 696' fill='none' stroke='#193E64' stroke-width='3.6'/>
+<text x='101' y='693' fill='#096B78' font-size='34' font-weight='700' text-anchor='start'>SUPERVISA</text>
+<text x='511' y='693' fill='#193E64' font-size='34' font-weight='700' text-anchor='start'>Base GE-COR</text>
+<rect x='853' y='662' width='49' height='38' rx='5' fill='none' stroke='#193E64' stroke-width='3.5'/>
+<path d='M853 676 L902 676' fill='none' stroke='#193E64' stroke-width='3.5'/>
+<path d='M865 689 L880 689' fill='none' stroke='#193E64' stroke-width='3.5'/>
+<ellipse cx='892' cy='689' rx='2.5' ry='2.5' fill='#193E64' stroke='none' stroke-width='3'/>
+<text x='920' y='693' fill='#193E64' font-size='34' font-weight='700' text-anchor='start'>Volumen</text>
+<text x='34' y='746' fill='#143655' font-size='28' font-weight='700' text-anchor='start'>Perfil activo A o B</text>
+<text x='34' y='782' fill='#36556E' font-size='27' font-weight='400' text-anchor='start'>Contratos y cuentas</text>
+<text x='444' y='746' fill='#143655' font-size='28' font-weight='700' text-anchor='start'>Accesos y permisos</text>
+<text x='444' y='782' fill='#36556E' font-size='27' font-weight='400' text-anchor='start'>Esquema gecor</text>
+<text x='854' y='746' fill='#143655' font-size='28' font-weight='700' text-anchor='start'>/app/data</text>
+<text x='854' y='782' fill='#36556E' font-size='27' font-weight='400' text-anchor='start'>base-activa.txt</text>
+<rect x='6' y='849' width='1188' height='93' rx='14' fill='#E8F4F0' stroke='#ABCFC6' stroke-width='2.5'/>
+<path d='M55 884 L55 891 L37 891 L37 905' fill='none' stroke='#137065' stroke-width='3.5'/>
+<path d='M55 891 L73 891 L73 905' fill='none' stroke='#137065' stroke-width='3.5'/>
+<rect x='45' y='870' width='20' height='14' rx='2' fill='#FFFFFF' stroke='#137065' stroke-width='3'/>
+<rect x='27' y='905' width='20' height='14' rx='2' fill='#FFFFFF' stroke='#137065' stroke-width='3'/>
+<rect x='63' y='905' width='20' height='14' rx='2' fill='#FFFFFF' stroke='#137065' stroke-width='3'/>
+<text x='108' y='905' fill='#137065' font-size='32' font-weight='700' text-anchor='start'>route-fixer</text>
+<path d='M284 866 L284 925' fill='none' stroke='#9DC7BC' stroke-width='2.5'/>
+<text x='311' y='888' fill='#137065' font-size='26' font-weight='700' text-anchor='start'>Red del host   ·   NET_ADMIN</text>
+<text x='311' y='922' fill='#26544F' font-size='26' font-weight='400' text-anchor='start'>Revisa las rutas a Keycloak y, cuando corresponde, a SUPERVISA B.</text>
+</svg>

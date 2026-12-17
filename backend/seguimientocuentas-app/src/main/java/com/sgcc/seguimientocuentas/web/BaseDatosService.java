@@ -19,7 +19,7 @@ import java.util.List;
  * Mover el switch hace tres cosas en el mismo orden: guarda la eleccion para que sobreviva al
  * reinicio, cierra el motor CDC para que deje de traer eventos de la base anterior y vuelve a
  * cargar el indice desde la base recien elegida. Sin esa recarga el resumen seguiria mostrando
- * los contratos del origen anterior, porque Debezium arranca sin snapshot.
+ * los contratos del origen anterior, porque pgoutput arranca sin snapshot.
  *
  * Requiere USUARIOS_ADMINISTRAR, igual que el resto de la pantalla: lo exige el controller.
  */
@@ -59,11 +59,14 @@ public class BaseDatosService {
     public EstadoBaseDatos estado() {
         return new EstadoBaseDatos(perfiles.activa(), cdcHabilitado,
                 List.of(describir(BaseDatosPerfiles.PERFIL_A, "Perfil A"),
-                        describir(BaseDatosPerfiles.PERFIL_B, "supervisa_Calidad")));
+                        describir(BaseDatosPerfiles.PERFIL_B, "Perfil B")));
     }
 
     private PerfilEstado describir(String id, String nombre) {
         BaseDatosPerfiles.Perfil perfil = perfiles.perfil(id);
+        if (BaseDatosPerfiles.PERFIL_B.equals(id) && !perfil.getCdcDb().isBlank()) {
+            nombre += " (" + perfil.getCdcDb() + ")";
+        }
         return new PerfilEstado(id, nombre,
                 perfil.getJdbcUrl(), perfil.getJdbcUser(), perfil.getJdbcPool(),
                 perfil.getCdcHost(), perfil.getCdcPort(), perfil.getCdcUser(), perfil.getCdcDb(),
@@ -74,12 +77,22 @@ public class BaseDatosService {
      * Apunta backend y CDC al perfil pedido. Si el CDC esta apagado el cambio igual se aplica al
      * JDBC: solo se omite la reconexion del motor.
      */
-    public void cambiar(String perfilId) {
+    public synchronized void cambiar(String perfilId) {
+        CDCListener listener = cdcListener.getIfAvailable();
+        if (listener != null) {
+            synchronized (listener) {
+                cambiarPerfil(perfilId, listener);
+            }
+        } else {
+            cambiarPerfil(perfilId, null);
+        }
+    }
+
+    private void cambiarPerfil(String perfilId, CDCListener listener) {
         if (!perfiles.cambiar(perfilId)) {
             log.info("Base de datos ya apuntaba al perfil {}", BaseDatosPerfiles.normalizar(perfilId));
             return;
         }
-        CDCListener listener = cdcListener.getIfAvailable();
         if (listener != null) {
             // Primero se corta el flujo viejo: si no, un evento de la base anterior podria llegar
             // despues de la recarga y dejar una ficha que ya no corresponde.
@@ -91,7 +104,7 @@ public class BaseDatosService {
         recargarIndice();
     }
 
-    /** El resumen se recontra desde la base activa; es la unica fuente de verdad del frontend. */
+    /** El resumen se reconstruye desde la base activa; es la unica fuente de verdad del frontend. */
     private void recargarIndice() {
         try {
             supervisorRepository.invalidarCaches();

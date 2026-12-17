@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * Los dos perfiles de base de datos entre los que puede apuntar el sistema.
  *
  * Cada perfil es completo: trae por separado la conexion JDBC (la que usa el backend para
- * consultar) y la de Debezium (la que usa el CDC para escuchar el WAL), de modo que el mismo
+ * consultar) y la de pgoutput (la que usa el CDC para escuchar el WAL), de modo que el mismo
  * cambio de switch mueve las dos cosas al mismo destino.
  *
  * <ul>
@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * </ul>
  *
  * La eleccion se guarda en {@link #getArchivo()} para que sobreviva a un reinicio del contenedor:
- * el archivo vive en el volumen {@code /app/data}, junto a los offsets del CDC. Se lee de forma
+ * el archivo vive en el volumen {@code /app/data}. Se lee de forma
  * perezosa en el primer acceso, ya que el valor solo puede consultarse cuando la vinculacion de
  * propiedades termino.
  */
@@ -36,8 +36,6 @@ public class BaseDatosPerfiles {
 
     public static final String PERFIL_A = "A";
     public static final String PERFIL_B = "B";
-
-    private static final String OFFSETS_A = "/app/data/cdc-offsets.dat";
 
     /** Archivo donde queda escrita la seleccion. */
     private String archivo = "/app/data/base-activa.txt";
@@ -55,10 +53,10 @@ public class BaseDatosPerfiles {
 
     /**
      * La conexion a la base que el CDC debe escuchar, ya resuelta: host, puerto, usuario,
-     * clave, base y archivo de offsets propio (cada base tiene su LSN, asi que no se comparte).
+     * clave y base. La ranura de cada servidor conserva su propia posicion.
      */
     public record Conexion(String host, String puerto, String usuario, String password,
-                           String base, String offsets) {}
+                           String base) {}
 
     /** Una de las dos bases configuradas en el entorno. */
     public static class Perfil {
@@ -66,14 +64,12 @@ public class BaseDatosPerfiles {
         private String jdbcUrl = "";
         private String jdbcUser = "";
         private String jdbcPassword = "";
-        private int jdbcPool = 10;
 
         private String cdcHost = "";
         private String cdcPort = "5432";
         private String cdcUser = "";
         private String cdcPassword = "";
         private String cdcDb = "";
-        private String cdcOffsets = "";
 
         public String getJdbcUrl() {
             return jdbcUrl;
@@ -100,11 +96,7 @@ public class BaseDatosPerfiles {
         }
 
         public int getJdbcPool() {
-            return jdbcPool;
-        }
-
-        public void setJdbcPool(int jdbcPool) {
-            this.jdbcPool = jdbcPool;
+            return 1;
         }
 
         public String getCdcHost() {
@@ -147,14 +139,6 @@ public class BaseDatosPerfiles {
             this.cdcDb = vacio(cdcDb);
         }
 
-        public String getCdcOffsets() {
-            return cdcOffsets;
-        }
-
-        public void setCdcOffsets(String cdcOffsets) {
-            this.cdcOffsets = vacio(cdcOffsets);
-        }
-
         /**
          * Sin URL JDBC no hay a donde apuntar el backend, y sin clave el servidor la rechaza:
          * el perfil no sirve y el switch no debe poder moverse hasta dejarlo completo.
@@ -163,7 +147,7 @@ public class BaseDatosPerfiles {
             return noVacio(jdbcUrl) && noVacio(jdbcPassword);
         }
 
-        /** Igual que {@link #jdbcConfigurado()}: Debezium necesita host y clave para abrir su conexion. */
+        /** Igual que {@link #jdbcConfigurado()}: pgoutput necesita host y clave para abrir su conexion. */
         public boolean cdcConfigurado() {
             return noVacio(cdcHost) && noVacio(cdcPassword);
         }
@@ -223,7 +207,7 @@ public class BaseDatosPerfiles {
         return perfil(activa());
     }
 
-    /** La conexion del perfil que manda, lista para que Debezium la use. */
+    /** La conexion del perfil que manda, lista para que pgoutput la use. */
     public Conexion conexionActiva() {
         return conexion(activa());
     }
@@ -231,12 +215,8 @@ public class BaseDatosPerfiles {
     public Conexion conexion(String id) {
         String perfilId = normalizar(id);
         Perfil p = perfil(perfilId);
-        String offsets = p.getCdcOffsets();
-        if (offsets == null || offsets.isBlank()) {
-            offsets = PERFIL_A.equals(perfilId) ? OFFSETS_A : "/app/data/cdc-offsets-" + perfilId.toLowerCase() + ".dat";
-        }
         return new Conexion(p.getCdcHost(), p.getCdcPort(), p.getCdcUser(), p.getCdcPassword(),
-                p.getCdcDb(), offsets);
+                p.getCdcDb());
     }
 
     /**

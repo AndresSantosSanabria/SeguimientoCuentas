@@ -12,14 +12,14 @@ services:
       SUPERVISA_DB_URL: ${SUPERVISA_DB_URL:-jdbc:postgresql://host.docker.internal:5432/supervisa}
       SUPERVISA_DB_USER: ${SUPERVISA_DB_USER:-postgres}
       SUPERVISA_DB_PASSWORD: ${SUPERVISA_DB_PASSWORD:-postgres}
+      SUPERVISA_CDC_SLOT: ${SUPERVISA_CDC_SLOT:-contratistas_slot}
+      SUPERVISA_CDC_PUBLICATION: ${SUPERVISA_CDC_PUBLICATION:-dbz_publication}
       SUPERVISA_CDC_HOST: ${SUPERVISA_CDC_HOST:-host.docker.internal}
       SUPERVISA_CDC_PORT: ${SUPERVISA_CDC_PORT:-5432}
       SUPERVISA_CDC_USER: ${SUPERVISA_CDC_USER:-postgres}
       SUPERVISA_CDC_PASSWORD: ${SUPERVISA_CDC_PASSWORD:-postgres}
       SUPERVISA_CDC_DB: ${SUPERVISA_CDC_DB:-supervisa}
       SUPERVISA_CDC_ENABLED: ${SUPERVISA_CDC_ENABLED:-true}
-      SUPERVISA_CDC_SNAPSHOT_MODE: ${SUPERVISA_CDC_SNAPSHOT_MODE:-never}
-      SUPERVISA_CDC_OFFSETS_FILE: /app/data/cdc-offsets.dat
       # ==========================================
       # Perfil B: el destino alterno al que apuntan el backend y el CDC cuando el switch de la
       # pantalla de Configuracion lo selecciona. La clave de esa base se pega en el .env, en
@@ -29,17 +29,14 @@ services:
       SUPERVISA_B_DB_URL: ${SUPERVISA_B_DB_URL:-}
       SUPERVISA_B_DB_USER: ${SUPERVISA_B_DB_USER:-}
       SUPERVISA_B_DB_PASSWORD: ${SUPERVISA_B_DB_PASSWORD:-}
-      SUPERVISA_B_DB_POOL: ${SUPERVISA_B_DB_POOL:-2}
       SUPERVISA_B_CDC_HOST: ${SUPERVISA_B_CDC_HOST:-}
       SUPERVISA_B_CDC_PORT: ${SUPERVISA_B_CDC_PORT:-5432}
       SUPERVISA_B_CDC_USER: ${SUPERVISA_B_CDC_USER:-}
       SUPERVISA_B_CDC_PASSWORD: ${SUPERVISA_B_CDC_PASSWORD:-}
       SUPERVISA_B_CDC_DB: ${SUPERVISA_B_CDC_DB:-}
-      SUPERVISA_B_CDC_OFFSETS_FILE: ${SUPERVISA_B_CDC_OFFSETS_FILE:-/app/data/cdc-offsets-b.dat}
       # Perfil que manda hasta que alguien lo cambie desde Configuracion. La eleccion se guarda
-      # en /app/data/base-activa.txt (mismo volumen que los offsets) y manda sobre esta variable.
+      # en /app/data/base-activa.txt y manda sobre esta variable.
       SUPERVISA_DB_ACTIVA: ${SUPERVISA_DB_ACTIVA:-A}
-      SUPERVISA_DB_POOL: ${SUPERVISA_DB_POOL:-10}
       SUPERVISA_DB_ARCHIVO: ${SUPERVISA_DB_ARCHIVO:-/app/data/base-activa.txt}
       # Keycloak: API como OAuth2 Resource Server (JWT). Con AUTH_ENABLED=false
       # la API vuelve a quedar abierta como antes.
@@ -50,6 +47,7 @@ services:
       # GECOR: base de usuarios, roles y permisos granulares. Con GECOR_ENABLED=false
       # el acceso queda abierto para todos los autenticados (comportamiento anterior).
       GECOR_ENABLED: ${GECOR_ENABLED:-false}
+      GECOR_DB_POOL: ${GECOR_DB_POOL:-10}
       GECOR_DB_URL: ${GECOR_DB_URL:-jdbc:postgresql://host.docker.internal:5432/gecor}
       GECOR_DB_USER: ${GECOR_DB_USER:-postgres}
       GECOR_DB_PASSWORD: ${GECOR_DB_PASSWORD:-postgres}
@@ -83,7 +81,10 @@ services:
   # el navegador recibe 499 en /oidc/token y el login nunca termina.
   # Con este servicio la ruta /32 hacia el Keycloak se mantiene vigente.
   route-fixer:
-    image: alpine:3.20
+    build:
+      context: .
+      dockerfile: deploy/route-fixer.Dockerfile
+    image: ge-cor-route-fixer:latest
     container_name: ge-cor-route-fixer
     restart: unless-stopped
     network_mode: host
@@ -93,6 +94,7 @@ services:
       # Host del Keycloak al que hay que garantizar ruta desde los contenedores.
       # Se deriva del issuer; el host es el destino real del trafico OIDC.
       ROUTE_TARGET: ${KEYCLOAK_ISSUER_URI:-https://iamqa.cundinamarca.gov.co/realms/gob-cundinamarca-devqa}
+      SUPERVISA_B_CDC_HOST: ${SUPERVISA_B_CDC_HOST:-}
       ROUTE_TARGET_PREFIX: "32"
       ROUTE_CHECK_INTERVAL: "30"
     volumes:

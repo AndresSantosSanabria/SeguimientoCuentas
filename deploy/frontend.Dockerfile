@@ -3,7 +3,9 @@
 # ============================================
 # Frontend: React + Vite compilado, servido por Nginx
 # ============================================
-FROM node:22-alpine AS build
+FROM node:22.24.0-alpine AS build
+
+RUN apk upgrade --no-cache
 
 WORKDIR /app
 
@@ -16,7 +18,9 @@ RUN npm run build
 # ============================================
 # Runtime
 # ============================================
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.30.9-alpine AS runtime
+
+RUN apk upgrade --no-cache
 
 COPY deploy/nginx-main.conf /etc/nginx/nginx.conf
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
