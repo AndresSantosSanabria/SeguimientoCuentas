@@ -20,6 +20,9 @@ services:
       SUPERVISA_CDC_PASSWORD: ${SUPERVISA_CDC_PASSWORD:-postgres}
       SUPERVISA_CDC_DB: ${SUPERVISA_CDC_DB:-supervisa}
       SUPERVISA_CDC_ENABLED: ${SUPERVISA_CDC_ENABLED:-true}
+      # true = ranura TEMPORARY por sesion (no retiene WAL al desconectar). Solo para
+      # el aplicativo corriendo en la maquina local; en servidor va en false.
+      SUPERVISA_CDC_SLOT_TEMPORAL: ${SUPERVISA_CDC_SLOT_TEMPORAL:-false}
       # ==========================================
       # Perfil B: el destino alterno al que apuntan el backend y el CDC cuando el switch de la
       # pantalla de Configuracion lo selecciona. La clave de esa base se pega en el .env, en
